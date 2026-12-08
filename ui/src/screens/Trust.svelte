@@ -26,7 +26,7 @@
   // FILE: one certificate file per ending, as the download is named.
   const fill = (t: string) => info ? t.replaceAll('FILE', info.domain.replaceAll('.', '-') + '-proxy-root.crt').replaceAll('DOMAIN', info.domain) : t
   const command = $derived(info?.fingerprint && guide.command ? fill(guide.command(base, info.fingerprint, distro)) : '')
-  const qrUrl = $derived(`/trust/qr.png?u=${encodeURIComponent(base)}`)
+  const qrUrl = $derived((import.meta.env.MODE === 'demo' ? info?.qrUrl : '') || `/trust/qr.png?u=${encodeURIComponent(base)}`)
 
   // With a real domain, a name that won't open securely is the
   // certificate, not this device.

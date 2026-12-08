@@ -90,7 +90,7 @@ export type PodmanSource = { socket: boolean; enabled: boolean; containers: numb
 /** The container a host came from, when a label made it. */
 export const containerOf = (h: { ref?: string }) => (h.ref?.startsWith('podman:') ? h.ref.slice('podman:'.length) : '')
 export type FjordService = { stack: string; label: string; title: string; state: string; address: string; port: number; webUI: boolean; ref: string; added?: string; addedName?: string }
-export type TrustInfo = { domain: string; mode: string; httpPort: number; needed: boolean; instance?: string; proxyName?: string; fingerprint?: string; rootUrl?: string; notAfter?: string }
+export type TrustInfo = { domain: string; mode: string; httpPort: number; needed: boolean; instance?: string; proxyName?: string; fingerprint?: string; rootUrl?: string; qrUrl?: string; notAfter?: string }
 export type ProviderField = { key: string; label: string; secret: boolean; placeholder?: string; optional?: boolean }
 export type FreeName = { suffix: string; signUp: string; steps: string[]; note?: string }
 export type Provider = { id: string; label: string; fields: ProviderField[]; help: string; steps?: string[]; url?: string; generic?: boolean; checked?: boolean; free?: FreeName }

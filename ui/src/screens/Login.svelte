@@ -40,7 +40,7 @@
         </div>
         <div>
           <h1 class="m-0 text-base font-bold text-fg">Sign in to the reverse proxy</h1>
-          <p class="m-0 text-sm text-dim">{location.host}</p>
+          <p class="m-0 text-sm text-dim">{import.meta.env.MODE === 'demo' ? 'proxy.home.arpa' : location.host}</p>
         </div>
       </div>
       <div>
