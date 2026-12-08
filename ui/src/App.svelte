@@ -23,7 +23,7 @@
   // setup certificate, so the browser says "Not secure" however well the
   // device trusts the proxy. Once it does, go to the proxy's own name.
   const isIP = /^(\d{1,3}\.){3}\d{1,3}$|^\[?[0-9a-f:]+\]?$/i.test(location.hostname)
-  if (isIP && location.protocol === 'https:' && !location.hash.includes('token=')) {
+  if (import.meta.env.MODE !== 'demo' && isIP && location.protocol === 'https:' && !location.hash.includes('token=')) {
     get<TrustInfo>('/api/v1/trust').then(async (t) => {
       if (!t.proxyName) return
       // Only to this same proxy: the name can lead to another one.
@@ -70,7 +70,7 @@
   let status = $state<Status | null>(null)
   $effect(() => { if (withNav) get<Status>('/api/v1/status').then((st) => { status = st }).catch(() => {}) })
   async function signOut() { await post('/api/v1/logout'); session.signedOut(); navigate('/login', true) }
-  const signInHref = location.protocol === 'https:' ? '/login' : /^[0-9.]+$|:/.test(location.hostname) ? `https://${location.hostname}:8443/login` : `https://${location.hostname}/login`
+  const signInHref = import.meta.env.MODE === 'demo' ? '/login' : location.protocol === 'https:' ? '/login' : /^[0-9.]+$|:/.test(location.hostname) ? `https://${location.hostname}:8443/login` : `https://${location.hostname}/login`
 </script>
 
 {#snippet mark(size: number)}
@@ -146,7 +146,7 @@
           {@render themeButton()}
         {:else if screen === 'trust'}
           <!-- By name the admin answers on 443; by address it is on :8443. -->
-          <a href={signInHref} class="ml-auto inline-flex items-center min-h-10 px-3 text-sm text-accent no-underline">Sign in</a>
+          <a href={signInHref} use:link class="ml-auto inline-flex items-center min-h-10 px-3 text-sm text-accent no-underline">Sign in</a>
           {@render themeButton()}
         {:else}
           <span class="ml-auto">{@render themeButton()}</span>

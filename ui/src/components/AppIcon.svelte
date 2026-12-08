@@ -8,12 +8,13 @@
   const letter = $derived((host.name || host.names[0] || '?').charAt(0).toUpperCase())
   // A steady colour per name, soft enough for either theme.
   const hue = $derived([...host.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7))
+  const iconSrc = $derived(import.meta.env.MODE === 'demo' && host.icon && /^(https?:|data:|\.)/.test(host.icon) ? host.icon : `/api/v1/hosts/${host.id}/icon?v=${host.icon}`)
 </script>
 
 {#if host.icon && !broken}
   <!-- On a light tile in both themes: most app icons are drawn for one. -->
   <span class="shrink-0 grid place-items-center rounded-xl bg-white border border-[color:var(--border)] box-border" style="width:{size}px;height:{size}px;padding:{Math.round(size / 8)}px">
-    <img src="/api/v1/hosts/{host.id}/icon?v={host.icon}" alt="" class="w-full h-full object-contain" onerror={() => (broken = true)} />
+    <img src={iconSrc} alt="" class="w-full h-full object-contain" onerror={() => (broken = true)} />
   </span>
 {:else}
   <span class="shrink-0 grid place-items-center rounded-xl font-bold select-none" aria-hidden="true"

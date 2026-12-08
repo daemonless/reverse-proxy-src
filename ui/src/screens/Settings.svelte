@@ -2,7 +2,7 @@
   import { isoDate } from '../lib/when'
   import { get, put, post, del, ApiError, type Settings, type Token, type Status, type DnsCheck, type TrustInfo, type Certificates, type PodmanSource } from '../lib/api'
   import { session } from '../lib/session.svelte'
-  import { navigate } from '../lib/router.svelte'
+  import { navigate, route } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import SettingRow from '../components/SettingRow.svelte'
   import Switch from '../components/Switch.svelte'
@@ -39,7 +39,7 @@
   function loadTrust() { get<TrustInfo>('/api/v1/trust').then((t) => { trust = t }).catch(() => {}) }
   loadTrust()
   // Automatic certificates (public endings only).
-  let certs = $state<Certificates | null>(null); let certsOpen = $state(location.hash === '#certificates'); let certsBusy = $state(false)
+  let certs = $state<Certificates | null>(null); let certsOpen = $state(route.anchor === '#certificates'); let certsBusy = $state(false)
   function loadCerts() { get<Certificates>('/api/v1/certificates').then((c) => { certs = c }).catch(() => {}) }
   const certLabel = $derived(certs?.providers.find((p) => p.id === certs?.provider)?.label ?? certs?.provider ?? '')
   const certLine = $derived.by(() => {
@@ -116,10 +116,10 @@
   }
   const proxyIp = /^[0-9.]+$/.test(location.hostname) ? location.hostname : ''
   // #dns (from the trust page, or a connected app) lands with the record open.
-  let dns = $state<DnsCheck | null>(null); let dnsBusy = $state(false); let dnsOpen = $state(location.hash === '#dns')
+  let dns = $state<DnsCheck | null>(null); let dnsBusy = $state(false); let dnsOpen = $state(route.anchor === '#dns')
   // fjord's Settings has tabs; so does this one: the network (what every
   // device sees) and this proxy. #dns lands on Network, open on the record.
-  let tab = $state<'network' | 'proxy'>(location.hash === '#proxy' ? 'proxy' : 'network')
+  let tab = $state<'network' | 'proxy'>(route.anchor === '#proxy' ? 'proxy' : 'network')
   let dnsOk = $state(false)
   $effect(() => { if (dns) dnsOk = dns.addresses.length > 0 && (proxyIp === '' || dns.addresses.includes(proxyIp)) })
   async function checkDns() {
