@@ -82,3 +82,26 @@ func TestProbeSeesItself(t *testing.T) {
 		t.Fatalf("our own site port: %+v", r)
 	}
 }
+
+func TestProbeNonTLSFailureStaysPlainHTTP(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			// Close immediately on both TLS ClientHello and plain HTTP GET.
+			c.Close()
+		}
+	}()
+	h, p := split(t, ln.Addr().String())
+	r := Probe(context.Background(), h, p)
+	if !r.Reachable || r.HTTPS || r.UntrustedCert {
+		t.Fatalf("non-TLS hang-up on both TLS and plain HTTP must keep HTTPS=false: %+v", r)
+	}
+}
