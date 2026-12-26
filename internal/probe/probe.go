@@ -86,10 +86,8 @@ func Probe(ctx context.Context, address string, port int) Result {
 	// Is it TLS? A plain HTTP server answers the ClientHello with something
 	// that is not a TLS record; a certificate we cannot verify, or an alert
 	// (the server wants an SNI we don't know), still means TLS. Anything
-	// else -- the server hung up on the ClientHello, as nginx on a plain
-	// port does -- is settled by asking in plain HTTP: an answer there is
-	// an http app (apprise behind nginx read as https, and the proxy then
-	// spoke TLS to it: 503 behind its name).
+	// else (such as a server hanging up or timing out after TCP accept) has
+	// no evidence of TLS and stays plain HTTP.
 	tconn, err := tls.DialWithDialer(&d, "tcp", addr, &tls.Config{ServerName: address, MinVersion: tls.VersionTLS12})
 	switch {
 	case err == nil:
@@ -97,13 +95,10 @@ func Probe(ctx context.Context, address string, port int) Result {
 		r.HTTPS = true
 	case errors.As(err, new(tls.RecordHeaderError)):
 		// not TLS
-	case errors.As(err, new(x509.UnknownAuthorityError)), errors.As(err, new(x509.HostnameError)),
+	case errors.As(err, new(*tls.CertificateVerificationError)),
+		errors.As(err, new(x509.UnknownAuthorityError)), errors.As(err, new(x509.HostnameError)),
 		errors.As(err, new(x509.CertificateInvalidError)), errors.As(err, new(tls.AlertError)):
 		r.HTTPS, r.UntrustedCert = true, true
-	default:
-		if !answersPlain(ctx, addr) {
-			r.HTTPS, r.UntrustedCert = true, true
-		}
 	}
 
 	scheme := "http"
@@ -126,16 +121,4 @@ func Probe(ctx context.Context, address string, port int) Result {
 	r.Status = resp.StatusCode
 	r.Server = resp.Header.Get("Server")
 	return r
-}
-
-// answersPlain reports whether a plain HTTP request gets any HTTP answer.
-func answersPlain(ctx context.Context, addr string) bool {
-	client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/", nil)
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return true
 }
