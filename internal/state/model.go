@@ -133,6 +133,9 @@ type Host struct {
 	ExtraNames []string `json:"extraNames,omitempty"` // more labels for the same service
 	Target     Target   `json:"target"`
 	Access     Access   `json:"access"`
+	// RequirePassword gates an internet-open name behind the proxy's own
+	// password for visitors outside the home network.
+	RequirePassword bool `json:"requirePassword,omitempty"`
 	// Ref says where a host came from ("<app>:<app's id>:<thing>", fjord's
 	// "fjord:<id>:<stack>"), so the app that made it finds it again. Empty
 	// for hand-made hosts.

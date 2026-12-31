@@ -72,17 +72,28 @@ func TestSessionsPersist(t *testing.T) {
 	path := t.TempDir() + "/sessions.json"
 	a := NewPersistentSessions(path)
 	admin := a.Create(KindAdmin)
+	gate := a.CreateGate("overseerr.apps.test")
 	setup := a.Create(KindSetup)
 	b := NewPersistentSessions(path)
 	if k, ok := b.Lookup(admin); !ok || k != KindAdmin {
 		t.Fatal("admin session did not survive a restart")
 	}
+	if !b.LookupGate(gate, "overseerr.apps.test") {
+		t.Fatal("gate session did not survive a restart")
+	}
+	if b.LookupGate(gate, "radarr.apps.test") {
+		t.Fatal("gate session matched a different host")
+	}
 	if _, ok := b.Lookup(setup); ok {
 		t.Fatal("setup session was persisted")
 	}
 	b.DeleteAll()
-	if _, ok := NewPersistentSessions(path).Lookup(admin); ok {
-		t.Fatal("DeleteAll not persisted")
+	reloaded := NewPersistentSessions(path)
+	if _, ok := reloaded.Lookup(admin); ok {
+		t.Fatal("DeleteAll not persisted for admin")
+	}
+	if reloaded.LookupGate(gate, "overseerr.apps.test") {
+		t.Fatal("DeleteAll not persisted for gate")
 	}
 }
 

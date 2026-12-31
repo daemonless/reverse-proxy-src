@@ -61,6 +61,7 @@ export type Host = {
   extraNames?: string[]
   target: Target
   access: 'home' | 'internet'
+  requirePassword?: boolean
   trustedNetworks?: string[]
   ref?: string
   by?: string // id of the key that made it; none when made by hand

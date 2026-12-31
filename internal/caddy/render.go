@@ -223,6 +223,15 @@ func listenOn(in Input, port string) []string {
 // Caddy, overwriting anything the client sent.
 const LocalHeader = "X-Rp-Local-Addr"
 
+// GateCookie and GatePath belong to the optional proxy-password gate on
+// internet-open hosts. __Host- pins the cookie to HTTPS and the single
+// gated hostname (no Domain attribute), keeping it separate from both
+// proxy.<domain> and sibling apps.
+const (
+	GateCookie = "__Host-rp_gate"
+	GatePath   = "/.well-known/rp-auth"
+)
+
 // adminUpstream is the admin's unix socket as a reverse_proxy handler.
 func adminUpstream(in Input) map[string]any {
 	return map[string]any{
@@ -410,6 +419,10 @@ func hostsServer(in Input, st *state.State, hosts []state.Host, proxyName string
 		},
 	}
 	for _, h := range hosts {
+		if h.Access == state.AccessInternet && h.RequirePassword {
+			routes = append(routes, gatedHostRoute(in, st, h))
+			continue
+		}
 		match := map[string]any{"host": h.Names(st.Settings)}
 		if h.Access == state.AccessHome {
 			atHome(in, match, homeNetworks(st.Settings, h))
@@ -546,6 +559,86 @@ func atHome(in Input, match map[string]any, ranges []string) map[string]any {
 		match["not"] = []any{map[string]any{"remote_ip": map[string]any{"ranges": in.Shut}}}
 	}
 	return match
+}
+
+// notAtHome matches any visitor who is not atHome.
+func notAtHome(in Input, ranges []string) map[string]any {
+	return map[string]any{"not": []any{atHome(in, map[string]any{}, ranges)}}
+}
+
+// gateCheckHandler is Caddy's forward_auth shape against the admin socket:
+// a 2xx response continues to the upstream app; a 303 or 401 is returned
+// straight to the visitor without touching the upstream app.
+func gateCheckHandler(in Input) map[string]any {
+	return map[string]any{
+		"handler":   "reverse_proxy",
+		"upstreams": []any{map[string]any{"dial": "unix/" + in.UISocket}},
+		"rewrite":   map[string]any{"method": "GET", "uri": "/internal/gate"},
+		"headers": map[string]any{"request": map[string]any{
+			"set": map[string]any{
+				LocalHeader:          []string{"{http.request.local.host}"},
+				"X-Forwarded-Method": []string{"{http.request.method}"},
+				"X-Forwarded-Uri":    []string{"{http.request.uri}"},
+			},
+		}},
+		"handle_response": []any{map[string]any{
+			"match":  map[string]any{"status_code": []int{2}},
+			"routes": []any{map[string]any{"handle": []any{map[string]any{"handler": "vars"}}}},
+		}},
+	}
+}
+
+// gatedHostRoute serves an internet-open host that asks outsiders for the
+// proxy password first. Devices at home skip the gate; everyone has
+// GateCookie stripped before the request reaches the upstream app.
+func gatedHostRoute(in Input, st *state.State, h state.Host) map[string]any {
+	names := h.Names(st.Settings)
+	onlyGate := `^\s*` + regexp.QuoteMeta(GateCookie) + `=[^;,]*(\s*[;,]\s*` + regexp.QuoteMeta(GateCookie) + `=[^;,]*)*\s*$`
+	partGate := `(?:^\s*(` + regexp.QuoteMeta(GateCookie) + `=[^;]*(?:;\s*|$))+|;\s*` + regexp.QuoteMeta(GateCookie) + `=[^;]*)`
+	return map[string]any{
+		"match": []any{map[string]any{"host": names}},
+		"handle": []any{
+			securityHeaders(pinHTTPS(st.Settings, h)),
+			map[string]any{
+				"handler": "subroute",
+				"routes": []any{
+					map[string]any{
+						"match":    []any{map[string]any{"path": []string{GatePath, GatePath + "/*"}}},
+						"handle":   []any{adminUpstream(in)},
+						"terminal": true,
+					},
+					map[string]any{
+						"match":  []any{notAtHome(in, homeNetworks(st.Settings, h))},
+						"handle": []any{gateCheckHandler(in)},
+					},
+					map[string]any{
+						"match": []any{map[string]any{
+							"vars_regexp": map[string]any{
+								"{http.request.header.Cookie}": map[string]any{"pattern": onlyGate},
+							},
+						}},
+						"handle": []any{map[string]any{
+							"handler": "headers",
+							"request": map[string]any{"delete": []string{"Cookie"}},
+						}},
+					},
+					map[string]any{
+						"handle": []any{
+							map[string]any{
+								"handler": "headers",
+								"request": map[string]any{"replace": map[string]any{"Cookie": []any{map[string]any{
+									"search_regexp": partGate,
+									"replace":       "",
+								}}}},
+							},
+							proxyHandler(h, names),
+						},
+					},
+				},
+			},
+		},
+		"terminal": true,
+	}
 }
 
 func homeNetworks(s state.Settings, h state.Host) []string {

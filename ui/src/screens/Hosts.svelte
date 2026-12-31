@@ -253,7 +253,9 @@
         <!-- A connected app made this host and keeps it pointed at the app. -->
         <span class="chip" title="{paired.appFor(h)} made this name and keeps it pointed at the app. Edit the name here; the address follows the app.">From {paired.appFor(h)}</span>
       {/if}
-      {#if h.access === 'internet'}
+      {#if h.access === 'internet' && h.requirePassword}
+        <span class="chip font-semibold" title="Devices at home open it right away. Anyone outside signs in with your proxy password first.">Internet · Password</span>
+      {:else if h.access === 'internet'}
         <span class="chip bg-warning-soft text-warning-soft-fg font-semibold">Open to the internet</span>
       {/if}
     {/snippet}
