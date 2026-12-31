@@ -5,6 +5,7 @@
   import { whoAnswers } from '../lib/trust.svelte'
   import { copyText } from '../lib/copy'
   import { link } from '../lib/router.svelte'
+  import StepText from '../components/StepText.svelte'
 
   let info = $state<TrustInfo | null>(null)
   let device = $state<Device>(detectDevice())
@@ -170,7 +171,7 @@
             {#each guide.clicks as step, i}
               <li class="flex gap-3.5 items-start">
                 <span class="shrink-0 w-8 h-8 rounded-full bg-accent-soft text-accent-soft-fg font-semibold grid place-items-center">{i + 1}</span>
-                <span class="text-sm leading-snug pt-1">{step}</span>
+                <span class="text-sm leading-relaxed pt-1"><StepText text={fill(step)} /></span>
               </li>
             {/each}
           </ol>
@@ -185,7 +186,7 @@
               <button type="button" class="btn-soft min-h-10 px-4 text-sm" onclick={copy}>Copy</button>
             </div>
             <div class="hint flex items-center gap-3 flex-wrap">
-              <span>{guide.where}.</span>
+              {#if guide.where}<span><StepText text={guide.where} />.</span>{/if}
               {#if device === 'linux'}
                 <label class="flex items-center gap-2">Distribution
                   <select bind:value={distro} class="input w-auto h-10 text-sm px-2">
@@ -206,7 +207,7 @@
         {#if guide.browsers}
           <div class="card p-6 flex flex-col gap-2">
             <div class="font-semibold text-sm">Some browsers keep their own list</div>
-            <div class="text-sm leading-snug text-muted">{fill(guide.browsers)}</div>
+            <div class="text-sm leading-relaxed text-muted"><StepText text={fill(guide.browsers)} /></div>
           </div>
         {/if}
       </div>
@@ -228,8 +229,8 @@
         {#if showRemove}
           <div class="card p-6 flex flex-col gap-2">
             <div class="font-semibold text-sm">To remove it later</div>
-            <ol class="m-0 pl-5 flex flex-col gap-1.5 text-sm leading-snug">
-              {#each guide.remove as step}<li>{fill(step)}</li>{/each}
+            <ol class="m-0 pl-5 flex flex-col gap-2 text-sm leading-relaxed">
+              {#each guide.remove as step}<li><StepText text={fill(step)} /></li>{/each}
             </ol>
           </div>
         {/if}

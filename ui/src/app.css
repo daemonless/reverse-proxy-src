@@ -102,15 +102,19 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 
 /* Shared controls, at fjord's scale (14 px body, 12 px hints), with
  * targets that are still tall enough to tap. */
-.input { @apply w-full box-border min-h-10 px-3 py-2 text-sm rounded-md border border-[color:var(--border)] bg-inset text-fg-body outline-none focus:border-accent; }
-.btn, .btn-primary, .btn-soft, .btn-plain, .btn-danger { @apply inline-flex items-center justify-center min-h-10 px-4 py-2 rounded-lg font-medium text-sm no-underline cursor-pointer select-none disabled:opacity-50 disabled:cursor-default; }
-.btn-primary { @apply bg-accent text-white hover:bg-accent-hover; }
-.btn-soft { @apply bg-accent-soft text-accent-soft-fg hover:brightness-95; }
-.btn-plain { @apply bg-transparent text-fg-secondary hover:bg-chip hover:text-fg; }
-.btn-danger { @apply bg-transparent text-danger hover:bg-danger-soft; }
-.card { @apply bg-card border border-[color:var(--border)] rounded-lg; }
-.label { @apply block text-sm font-semibold text-fg-secondary mb-1.5; }
-.hint { @apply text-xs text-muted leading-relaxed; }
-.field-error { @apply text-xs text-danger mt-1.5; }
-.chip { @apply inline-flex items-center text-xs px-2 py-0.5 rounded-full bg-chip text-chip-fg; }
-.state-pill { @apply inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full; }
+@layer components {
+  .input { @apply w-full box-border min-h-10 px-3 py-2 text-sm rounded-md border border-[color:var(--border)] bg-inset text-fg-body outline-none focus:border-accent; }
+  .btn, .btn-primary, .btn-soft, .btn-plain, .btn-danger { @apply inline-flex items-center justify-center min-h-10 px-4 py-2 rounded-lg font-medium text-sm no-underline cursor-pointer select-none transition-colors disabled:opacity-50 disabled:cursor-default; }
+  .btn-primary { @apply bg-accent text-white hover:bg-accent-hover; }
+  .btn-soft { @apply bg-accent-soft text-accent-soft-fg hover:brightness-95; }
+  .btn-plain { @apply bg-chip/65 border border-[color:var(--border)] text-fg hover:bg-chip; }
+  .btn-danger { @apply border border-danger/35 bg-danger-soft/50 text-danger hover:bg-danger-soft hover:border-danger/60; }
+  .card { @apply bg-card border border-[color:var(--border)] rounded-lg; }
+  .label { @apply block text-sm font-semibold text-fg-secondary mb-1.5; }
+  .hint { @apply text-xs text-muted leading-relaxed; }
+  .field-error { @apply text-xs text-danger mt-1.5; }
+  .chip { @apply inline-flex items-center text-xs px-2 py-0.5 rounded-full bg-chip text-chip-fg; }
+  .state-pill { @apply inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full; }
+  .step-key { @apply rounded px-1.5 py-[1px] bg-chip text-fg font-semibold; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .step-code { @apply rounded px-1.5 py-[1px] bg-inset border border-[color:var(--border)] text-fg font-mono text-[0.92em]; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+}

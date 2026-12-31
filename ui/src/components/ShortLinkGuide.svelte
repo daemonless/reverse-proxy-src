@@ -3,6 +3,7 @@
   import { resolvers, shortGuides, type Resolver } from '../lib/dnsGuides'
   import { toast } from '../lib/toast.svelte'
   import { copyText } from '../lib/copy'
+  import StepText from './StepText.svelte'
 
   // The router record for short links (go → this proxy), step by step for
   // the resolver the person runs, with a link to try it. resolver is shared
@@ -30,7 +31,10 @@
   let ticks = 0
   const timer = setInterval(() => { ticks++; if (!ok || ticks % 6 === 0) look() }, 5000)
   $effect(() => () => clearInterval(timer))
-  const fill = (s: string) => s.replaceAll('{SHORT}', short).replaceAll('{LOCAL}', local || 'lan').replaceAll('{IP}', ip || "the proxy's IP address")
+  const fill = (s: string) => {
+    const out = s.replaceAll('{SHORT}', short).replaceAll('{LOCAL}', local || 'lan')
+    return ip ? out.replaceAll('{IP}', ip) : out.replaceAll('`{IP}`', "the proxy's IP address").replaceAll('{IP}', "the proxy's IP address")
+  }
 
   async function copy(text: string, what: string) {
     toast((await copyText(text)) ? `Copied ${what.toLowerCase()}: ${text}` : 'Select the text and copy it by hand')
@@ -51,10 +55,10 @@
       <li class="flex gap-3 items-start">
         <span class="shrink-0 w-7 h-7 rounded-full bg-accent-soft text-accent-soft-fg text-sm font-semibold grid place-items-center">{i + 1}</span>
         {#if typeof step === 'string'}
-          <span class="text-sm leading-snug pt-1">{fill(step)}</span>
+          <span class="text-sm leading-relaxed pt-1"><StepText text={fill(step)} /></span>
         {:else}
           <div class="flex flex-col gap-2 pt-1 min-w-0 flex-1">
-            <span class="text-sm leading-snug">{fill(step.text)}</span>
+            <span class="text-sm leading-relaxed"><StepText text={fill(step.text)} /></span>
             <div class="rounded-lg border border-[color:var(--border)] divide-y divide-[color:var(--border)] overflow-hidden">
               {#each step.fields as [label, value] (label)}
                 <button type="button" class="w-full flex items-center gap-3 px-3 min-h-10 text-left bg-card hover:bg-chip cursor-pointer" onclick={() => copy(fill(value), label)} title="Copy">
@@ -69,8 +73,8 @@
       </li>
     {/each}
   </ol>
-  {#if guide.note}<div class="hint text-sm">{fill(guide.note)}</div>{/if}
-  {#if !local}<div class="hint text-sm">lan is a guess: use the domain your router gives your network (in OPNsense, System → Settings → General → Domain).</div>{/if}
+  {#if guide.note}<div class="hint text-sm leading-relaxed"><StepText text={fill(guide.note)} /></div>{/if}
+  {#if !local}<div class="hint text-sm leading-relaxed"><StepText text="`lan` is a guess: use the domain your router gives your network (in OPNsense, **System** → **Settings** → **General** → **Domain**)." /></div>{/if}
   {#if current}
     {@const waiting = current.notFound || current.addresses.length === 0}
     <div role="status" class="flex items-center gap-3 rounded-xl px-5 py-4 text-sm {ok ? 'bg-success-soft text-success-soft-fg' : waiting ? 'bg-accent-soft text-accent-soft-fg' : 'bg-warning-soft text-warning-soft-fg'}">

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isoDate } from '../lib/when'
   import { get, put, ApiError, type Certificates, type Provider, type ProviderGuess, type CertStatus } from '../lib/api'
+  import StepText from './StepText.svelte'
 
   // Automatic certificates for a public ending: pick where the domain's DNS
   // lives, paste the token, watch the trial run. Used by setup and Settings.
@@ -12,7 +13,7 @@
   let status = $state<CertStatus | null>(null)
   let guess = $state<ProviderGuess | null>(null)
   let chosen = $state('')
-  let showAll = $state(false)
+  let pickingProvider = $state(false)
   let fields = $state<Record<string, string>>({})
   let error = $state(''); let errorField = $state('')
   let busy = $state(false)
@@ -25,12 +26,13 @@
   // "who runs the DNS" question, straight to its token.
   const freeName = $derived(!!guess?.provider && !guess.nameservers?.length && chosen === guess.provider)
   const provider = $derived(providers.find((p) => p.id === chosen) ?? null)
-  // Detected first, then the named services, then the generic ones.
-  const offered = $derived.by(() => {
+  // Named providers (detected first) and self-hosted/generic providers, for
+  // the grouped dropdown when changing or picking manually.
+  const namedProviders = $derived.by(() => {
     const named = providers.filter((p) => !p.generic)
-    const sorted = [...named].sort((a, b) => (a.id === guess?.provider ? -1 : b.id === guess?.provider ? 1 : 0))
-    return showAll ? [...sorted, ...providers.filter((p) => p.generic)] : sorted.slice(0, 3)
+    return [...named].sort((a, b) => (a.id === guess?.provider ? -1 : b.id === guess?.provider ? 1 : 0))
   })
+  const genericProviders = $derived(providers.filter((p) => p.generic))
 
   function show(st: CertStatus) {
     status = st
@@ -48,8 +50,11 @@
       if (c.status.state !== 'manual') status = c.status
       view = 'form'
       try { guess = await get<ProviderGuess>('/api/v1/certificates/detect'); if (!chosen && guess.provider) chosen = guess.provider } catch { guess = null }
-      if (!chosen) showAll = true
-    } else show(c.status)
+      if (!chosen) pickingProvider = true
+    } else {
+      show(c.status)
+      get<ProviderGuess>('/api/v1/certificates/detect').then((g) => { guess = g }).catch(() => {})
+    }
   }
   load()
 
@@ -92,37 +97,69 @@
     </div>
     {#if freeName}
       <div class="text-sm">Your free name <strong>{zone}</strong> is at {provider?.label}.</div>
+    {:else if provider && !pickingProvider}
+      <div class="flex items-center justify-between gap-3 rounded-lg px-4 py-3 bg-inset border border-[color:var(--border)] flex-wrap">
+        <div class="flex flex-col gap-0.5 min-w-0">
+          <div class="text-sm flex items-center gap-2 flex-wrap">
+            <span class="text-muted">DNS provider for <strong class="text-fg">{zone}</strong>:</span>
+            <strong class="text-fg">{provider.label}</strong>
+            {#if guess?.provider && chosen === guess.provider}
+              <span class="chip">Detected</span>
+            {/if}
+          </div>
+          {#if guess?.provider && chosen === guess.provider && guess.nameservers?.length}
+            <div class="hint">From nameservers: {guess.nameservers.slice(0, 2).join(', ')}</div>
+          {/if}
+        </div>
+        <button type="button" class="btn-plain min-h-9 px-3 text-sm text-accent shrink-0" onclick={() => (pickingProvider = true)}>Change</button>
+      </div>
     {:else}
-    <div class="flex flex-col gap-2">
-      <div class="text-sm">Who runs the DNS for <strong>{zone}</strong>?</div>
-      {#if guess?.provider && chosen === guess.provider}
-        <div class="hint">Found from its nameservers ({guess.nameservers.slice(0, 2).join(', ')}).</div>
-      {:else if guess && !guess.provider}
-        <div class="hint">Its nameservers ({guess.nameservers.slice(0, 2).join(', ')}) aren't one of the services below. If they're your own server, pick RFC 2136.</div>
-      {/if}
-      <div class="flex gap-2 flex-wrap" role="radiogroup" aria-label="DNS provider">
-        {#each offered as p (p.id)}
-          <button type="button" role="radio" aria-checked={chosen === p.id} onclick={() => { chosen = p.id; fields = {}; error = '' }}
-            class="min-h-10 px-4 rounded-lg text-sm cursor-pointer border {chosen === p.id ? 'bg-accent text-white border-accent font-semibold' : 'bg-card text-fg border-[color:var(--border)] hover:bg-chip'}">{p.label}</button>
-        {/each}
-        {#if !showAll}
-          <button type="button" class="min-h-10 px-4 rounded-lg text-sm cursor-pointer border border-dashed border-[color:var(--border)] bg-card text-accent" onclick={() => (showAll = true)}>Somewhere else…</button>
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-3">
+          <label for="dns-provider" class="label mb-0">Who runs the DNS for <strong class="text-fg">{zone}</strong>?</label>
+          {#if provider}
+            <button type="button" class="btn-plain min-h-9 px-3 text-sm text-accent shrink-0" onclick={() => (pickingProvider = false)}>Done</button>
+          {/if}
+        </div>
+        <select
+          id="dns-provider"
+          class="input"
+          value={chosen}
+          onchange={(e) => { chosen = (e.currentTarget as HTMLSelectElement).value; fields = {}; error = '' }}
+        >
+          {#if !chosen}<option value="" disabled>Choose a DNS provider…</option>{/if}
+          <optgroup label="DNS providers">
+            {#each namedProviders as p (p.id)}
+              <option value={p.id}>{p.label}{p.id === guess?.provider ? ' (detected)' : ''}</option>
+            {/each}
+          </optgroup>
+          {#if genericProviders.length}
+            <optgroup label="Self-hosted / generic">
+              {#each genericProviders as p (p.id)}
+                <option value={p.id}>{p.label}</option>
+              {/each}
+            </optgroup>
+          {/if}
+        </select>
+        {#if guess?.provider && chosen === guess.provider && guess.nameservers?.length}
+          <div class="hint">Found from its nameservers ({guess.nameservers.slice(0, 2).join(', ')}).</div>
+        {:else if guess && !guess.provider && guess.nameservers?.length}
+          <div class="hint">Its nameservers ({guess.nameservers.slice(0, 2).join(', ')}) aren't one of the named services. If they're your own server, pick My own DNS server (RFC 2136).</div>
         {/if}
       </div>
-    </div>
     {/if}
 
     {#if provider}
       <div class="flex flex-col gap-3">
         {#if provider.steps?.length}
           <div class="text-sm font-semibold">Get a token from {provider.label}</div>
-          <ol class="m-0 pl-6 list-decimal flex flex-col gap-2 text-sm leading-snug">
+          <ol class="m-0 pl-6 list-decimal flex flex-col gap-2.5 text-sm leading-relaxed">
             {#each provider.steps as step, i (i)}
-              <li class="pl-1">{step.replaceAll('{zone}', zone)}{#if i === 0 && provider.url}<br /><a href={provider.url} target="_blank" rel="noopener" class="btn-soft inline-flex min-h-10 px-4 mt-2 text-sm no-underline">Open {provider.label} ↗</a>{/if}</li>
+              <li class="pl-1"><StepText text={step.replaceAll('{zone}', zone)} />{#if i === 0 && provider.url}<br /><a href={provider.url} target="_blank" rel="noopener" class="btn-soft inline-flex min-h-10 px-4 mt-2 text-sm no-underline">Open {provider.label} ↗</a>{/if}</li>
             {/each}
           </ol>
         {:else}
-          <div class="hint">{provider.help}{#if provider.url} <a href={provider.url} target="_blank" rel="noopener" class="text-accent">Open {provider.label} ↗</a>{/if}</div>
+          <div class="hint"><StepText text={provider.help.replaceAll('{zone}', zone)} />{#if provider.url} <a href={provider.url} target="_blank" rel="noopener" class="text-accent">Open {provider.label} ↗</a>{/if}</div>
         {/if}
         {#each provider.fields as f (f.key)}
           <div>
