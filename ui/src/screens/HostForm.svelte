@@ -20,6 +20,7 @@
   let address = $state('')
   let port = $state('')
   let access = $state<'home' | 'internet'>('home')
+  let requirePassword = $state(false)
   let https = $state(false)
   let acceptUntrusted = $state(false)
   let trustedNetworks = $state('')
@@ -75,7 +76,8 @@
       name = h.name; nameEdited = true; extraNames = (h.extraNames ?? []).join(', ')
       address = h.target.address; port = String(h.target.port)
       where = `${h.target.https ? 'https' : 'http'}://${h.target.address}:${h.target.port}`
-      access = h.access; https = h.target.https; acceptUntrusted = h.target.acceptUntrusted
+      access = h.access; requirePassword = !!h.requirePassword
+      https = h.target.https; acceptUntrusted = h.target.acceptUntrusted
       trustedNetworks = (h.trustedNetworks ?? []).join(', ')
       ownOrigin = !!h.ownOrigin
       watch = !h.unwatched
@@ -143,7 +145,8 @@
     const body = {
       name, extraNames: list(extraNames),
       target: { address: address.trim(), port: Number(port), https, acceptUntrusted },
-      access, trustedNetworks: list(trustedNetworks), ref, ownOrigin, watch,
+      access, requirePassword: access === 'internet' && requirePassword,
+      trustedNetworks: list(trustedNetworks), ref, ownOrigin, watch,
     }
     try {
       if (editing) await put(`/api/v1/hosts/${id}`, body)
@@ -241,7 +244,15 @@
       <span class="text-sm">Anyone on the internet</span>
     </label>
     {#if access === 'internet'}
-      <div class="rounded-lg p-4 bg-warning-soft text-warning-soft-fg text-sm leading-snug">Anyone who knows the address can reach this service's sign-in page. Make sure the service has a strong password of its own, and that your router forwards ports 80 and 443 to the proxy.</div>
+      <label class="flex items-start gap-3 cursor-pointer ml-8">
+        <input type="checkbox" bind:checked={requirePassword} class="w-5.5 h-5.5 mt-0.5 accent-[color:var(--accent)]" />
+        <span class="flex flex-col"><span class="text-sm">Ask for my proxy password first</span><span class="hint">Only outside your home network. Devices at home open it right away.</span></span>
+      </label>
+      {#if requirePassword}
+        <div class="rounded-lg p-4 bg-chip text-sm leading-snug">Visitors outside your home network sign in with your proxy password before reaching this service. Make sure your router forwards ports 80 and 443 to the proxy.</div>
+      {:else}
+        <div class="rounded-lg p-4 bg-warning-soft text-warning-soft-fg text-sm leading-snug">Anyone who knows the address can reach this service's sign-in page. Make sure the service has a strong password of its own, and that your router forwards ports 80 and 443 to the proxy.</div>
+      {/if}
     {/if}
   </div>
 

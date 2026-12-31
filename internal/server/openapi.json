@@ -1032,6 +1032,11 @@
             "default": "home",
             "description": "`home`: devices on the home network only. `internet`: anyone."
           },
+          "requirePassword": {
+            "type": "boolean",
+            "default": false,
+            "description": "With `access: \"internet\"`: visitors outside the home network sign in with the proxy's password first; devices at home open the service right away. Left as it was when a PUT omits it, and cleared when `access` is `home`."
+          },
           "trustedNetworks": {
             "type": "array",
             "items": {

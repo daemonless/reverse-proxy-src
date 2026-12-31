@@ -479,3 +479,78 @@ func TestShutNetworksAreNeverHome(t *testing.T) {
 		}
 	}
 }
+
+func TestPasswordGatedInternetHost(t *testing.T) {
+	st := &state.State{
+		Settings: state.Settings{Domain: "home.example.com", TrustedNetworks: []string{"100.64.0.0/10"}},
+		Hosts: []state.Host{
+			{
+				ID:              "a",
+				Name:            "overseerr",
+				Target:          state.Target{Address: "192.168.1.30", Port: 5055},
+				Access:          state.AccessInternet,
+				RequirePassword: true,
+			},
+		},
+	}
+	in := fixedInput(st)
+	in.Shut = []string{"192.168.4.0/24"}
+	routes := Render(in)["apps"].(map[string]any)["http"].(map[string]any)["servers"].(map[string]any)["hosts"].(map[string]any)["routes"].([]any)
+	hostRoute := routes[2].(map[string]any)
+	if got := hostRoute["match"].([]any)[0].(map[string]any)["host"].([]string); !slices.Equal(got, []string{"overseerr.home.example.com"}) {
+		t.Fatalf("host match: %v", got)
+	}
+	handles := hostRoute["handle"].([]any)
+	if handles[0].(map[string]any)["handler"] != "headers" {
+		t.Fatalf("missing outer securityHeaders: %v", handles[0])
+	}
+	sub := handles[1].(map[string]any)
+	if sub["handler"] != "subroute" {
+		t.Fatalf("expected subroute, got %v", sub)
+	}
+	inner := sub["routes"].([]any)
+	if len(inner) != 4 {
+		t.Fatalf("expected 4 subroutes, got %d", len(inner))
+	}
+	// 1. /.well-known/rp-auth goes straight to adminUpstream.
+	authPaths := inner[0].(map[string]any)["match"].([]any)[0].(map[string]any)["path"].([]string)
+	if !slices.Equal(authPaths, []string{GatePath, GatePath + "/*"}) || inner[0].(map[string]any)["terminal"] != true {
+		t.Fatalf("gate auth route: %v", inner[0])
+	}
+	// 2. Outsiders (not atHome, respecting TrustedNetworks and Shut) hit /internal/gate.
+	notMatch := inner[1].(map[string]any)["match"].([]any)[0].(map[string]any)["not"].([]any)[0].(map[string]any)
+	ranges := notMatch["remote_ip"].(map[string]any)["ranges"].([]string)
+	if !slices.Contains(ranges, "192.168.0.0/16") || !slices.Contains(ranges, "100.64.0.0/10") {
+		t.Fatalf("home ranges missing trusted network: %v", ranges)
+	}
+	if shut := notMatch["not"].([]any)[0].(map[string]any)["remote_ip"].(map[string]any)["ranges"].([]string); !slices.Equal(shut, []string{"192.168.4.0/24"}) {
+		t.Fatalf("shut networks missing from notAtHome: %v", shut)
+	}
+	gate := inner[1].(map[string]any)["handle"].([]any)[0].(map[string]any)
+	if rw := gate["rewrite"].(map[string]any); rw["method"] != "GET" || rw["uri"] != "/internal/gate" {
+		t.Fatalf("gate rewrite: %v", rw)
+	}
+	// 3 & 4. GateCookie is stripped cleanly whether alone or mixed with app cookies.
+	onlyPattern := inner[2].(map[string]any)["match"].([]any)[0].(map[string]any)["vars_regexp"].(map[string]any)["{http.request.header.Cookie}"].(map[string]any)["pattern"].(string)
+	onlyRe := regexp.MustCompile(onlyPattern)
+	replaceRule := inner[3].(map[string]any)["handle"].([]any)[0].(map[string]any)["request"].(map[string]any)["replace"].(map[string]any)["Cookie"].([]any)[0].(map[string]any)
+	partRe := regexp.MustCompile(replaceRule["search_regexp"].(string))
+
+	if !onlyRe.MatchString("__Host-rp_gate=abc123") || !onlyRe.MatchString(" __Host-rp_gate=a, __Host-rp_gate=b ") {
+		t.Fatal("onlyGate regex should match gate-only cookies")
+	}
+	if onlyRe.MatchString("session=1; __Host-rp_gate=abc") || onlyRe.MatchString("session=1, __Host-rp_gate=abc") {
+		t.Fatal("onlyGate regex matched mixed cookies")
+	}
+	for _, c := range []struct{ in, want string }{
+		{"__Host-rp_gate=abc; session=1", "session=1"},
+		{"session=1; __Host-rp_gate=abc; theme=dark", "session=1; theme=dark"},
+		{"session=1; __Host-rp_gate=abc", "session=1"},
+		{"__Host-rp_gate=a; __Host-rp_gate=b; session=1", "session=1"},
+		{"my___Host-rp_gate=keep; __Host-rp_gate=drop", "my___Host-rp_gate=keep"},
+	} {
+		if got := partRe.ReplaceAllString(c.in, ""); got != c.want {
+			t.Errorf("strip %q -> %q, want %q", c.in, got, c.want)
+		}
+	}
+}

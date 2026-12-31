@@ -38,15 +38,16 @@ func socketClient(sock string) *http.Client {
 }
 
 type apiHost struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	ExtraNames []string `json:"extraNames,omitempty"`
-	Names      []string `json:"names"`
-	URL        string   `json:"url"`
-	Access     string   `json:"access"`
-	Ref        string   `json:"ref,omitempty"`
-	DeletedAt  *string  `json:"deletedAt,omitempty"`
-	Target     struct {
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	ExtraNames      []string `json:"extraNames,omitempty"`
+	Names           []string `json:"names"`
+	URL             string   `json:"url"`
+	Access          string   `json:"access"`
+	RequirePassword bool     `json:"requirePassword,omitempty"`
+	Ref             string   `json:"ref,omitempty"`
+	DeletedAt       *string  `json:"deletedAt,omitempty"`
+	Target          struct {
 		Address         string `json:"address"`
 		Port            int    `json:"port"`
 		HTTPS           bool   `json:"https"`
@@ -175,8 +176,11 @@ func find(hosts []apiHost, name string, deleted bool) *apiHost {
 	return nil
 }
 
-func accessWords(a string) string {
-	if a == "internet" {
+func accessWords(x apiHost) string {
+	if x.Access == "internet" {
+		if x.RequirePassword {
+			return "open to the internet (password)"
+		}
 		return "open to the internet"
 	}
 	return "home network only"
@@ -209,7 +213,7 @@ func (h *hostsCLI) list() int {
 		if x.DeletedAt != nil {
 			note = "removed; restore with: reverse-proxy hosts restore " + x.Name
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", x.Names[0], target(x), accessWords(x.Access), note)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", x.Names[0], target(x), accessWords(x), note)
 	}
 	w.Flush()
 	return 0
@@ -269,7 +273,7 @@ func (h *hostsCLI) add(args []string) int {
 	if err := h.call("POST", "/api/v1/hosts", in, &made); err != nil {
 		return h.fail(err)
 	}
-	fmt.Fprintf(h.out, "%s  ->  %s, %s.\n", made.URL, target(made), accessWords(made.Access))
+	fmt.Fprintf(h.out, "%s  ->  %s, %s.\n", made.URL, target(made), accessWords(made))
 	switch {
 	case !probe.Reachable:
 		switch probe.Reason {
@@ -332,6 +336,6 @@ func (h *hostsCLI) restore(args []string) int {
 	if err := h.call("POST", "/api/v1/hosts/"+x.ID+"/restore", nil, &back); err != nil {
 		return h.fail(err)
 	}
-	fmt.Fprintf(h.out, "%s is back  ->  %s, %s.\n", back.URL, target(back), accessWords(back.Access))
+	fmt.Fprintf(h.out, "%s is back  ->  %s, %s.\n", back.URL, target(back), accessWords(back))
 	return 0
 }

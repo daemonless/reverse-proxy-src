@@ -17,12 +17,16 @@ import (
 
 // hostInput is what a client may set on a host.
 type hostInput struct {
-	Name            string       `json:"name"`
-	ExtraNames      []string     `json:"extraNames"`
-	Target          state.Target `json:"target"`
-	Access          state.Access `json:"access"`
-	TrustedNetworks []string     `json:"trustedNetworks"`
-	Ref             string       `json:"ref"`
+	Name       string       `json:"name"`
+	ExtraNames []string     `json:"extraNames"`
+	Target     state.Target `json:"target"`
+	Access     state.Access `json:"access"`
+	// RequirePassword is kept as it was when absent, so a connected app
+	// updating a target port does not drop the password gate. Cleared when
+	// Access is not internet.
+	RequirePassword *bool    `json:"requirePassword,omitempty"`
+	TrustedNetworks []string `json:"trustedNetworks"`
+	Ref             string   `json:"ref"`
 	// OwnOrigin is kept as it was when absent: a client that predates it
 	// (an app that PUTs the host back to follow a port) must not switch it off.
 	OwnOrigin *bool `json:"ownOrigin,omitempty"`
@@ -67,6 +71,12 @@ func (in hostInput) apply(h *state.Host) {
 	h.Access = in.Access
 	if h.Access == "" {
 		h.Access = state.AccessHome
+	}
+	if in.RequirePassword != nil {
+		h.RequirePassword = *in.RequirePassword
+	}
+	if h.Access != state.AccessInternet {
+		h.RequirePassword = false
 	}
 	if r := strings.TrimSpace(in.Ref); r != "" && len(r) <= 200 {
 		h.Ref = r
@@ -202,6 +212,9 @@ func (s *Server) createHost(w http.ResponseWriter, r *http.Request) {
 			}
 			if in.OwnOrigin == nil {
 				h.OwnOrigin = o.OwnOrigin
+			}
+			if in.RequirePassword == nil && h.Access == state.AccessInternet {
+				h.RequirePassword = o.RequirePassword
 			}
 			if len(h.TrustedNetworks) == 0 {
 				h.TrustedNetworks = o.TrustedNetworks

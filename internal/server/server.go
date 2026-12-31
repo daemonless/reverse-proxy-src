@@ -107,7 +107,23 @@ func New(version string, caddy Runner, mgr *app.Manager, setupToken, secrets str
 	s.mux.HandleFunc("GET /trust/qr.png", s.qr)
 	s.mux.HandleFunc("GET /trust/check", s.trustCheck)
 	s.mux.HandleFunc("GET /api/v1/trust", s.trustInfo)
-	s.mux.Handle("GET /", uiHandler())
+	// Never serve the admin SPA on a gated host (e.g. case-variant
+	// /.WELL-KNOWN/RP-AUTH forwarded by Caddy's case-insensitive path match).
+	ui := uiHandler()
+	s.mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.isGatedHost(r.Host); ok {
+			http.NotFound(w, r)
+			return
+		}
+		ui.ServeHTTP(w, r)
+	})
+	// Proxy-password gate for internet-open hosts: /.well-known/rp-auth is
+	// served on the gated host itself; /internal/gate is Caddy's forward_auth.
+	s.mux.HandleFunc("GET /internal/gate", s.internalGate)
+	s.mux.HandleFunc("GET /.well-known/rp-auth", s.gatePage)
+	s.mux.HandleFunc("GET /.well-known/rp-auth/", s.gatePage)
+	s.mux.HandleFunc("POST /.well-known/rp-auth/login", s.gateLogin)
+	s.mux.HandleFunc("POST /.well-known/rp-auth/logout", s.gateLogout)
 	// Socket-only: the reset-password command.
 	s.mux.HandleFunc("POST /internal/reset", s.reset)
 	s.mux.HandleFunc("POST /internal/listen", s.internalListen)
