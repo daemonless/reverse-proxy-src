@@ -63,8 +63,18 @@
   // Off in Settings, or for one name: that name says what the probe on
   // load found, and shows no history.
   let uptimeOn = $state(true)
-  async function loadUptime() {
-    try { const r = await get<{ uptime: Record<string, Uptime>; enabled: boolean }>('/api/v1/hosts/uptime'); uptime = r.uptime; uptimeOn = r.enabled } catch {}
+  async function loadHealth() {
+    try { health = (await get<{ health: Record<string, Health> }>('/api/v1/hosts/health')).health } catch {}
+  }
+  async function loadUptime(refreshHealth = true) {
+    try {
+      const prev = uptime
+      const r = await get<{ uptime: Record<string, Uptime>; enabled: boolean }>('/api/v1/hosts/uptime')
+      uptime = r.uptime; uptimeOn = r.enabled
+      if (refreshHealth && Object.entries(r.uptime).some(([id, u]) => u.state === 'down' && (prev[id]?.state !== 'down' || prev[id]?.since !== u.since))) {
+        loadHealth()
+      }
+    } catch {}
   }
   const watched = (h: Host) => uptimeOn && !h.unwatched
   let settings = $state<Settings | null>(null)
@@ -78,8 +88,8 @@
     if (s.mode === 'public') loadCert()
     paired.load()
     get<DnsCheck>('/api/v1/dns-check').then((d) => { dns = d }).catch(() => { dns = { name: '', addresses: [], proxyAddresses: [] } })
-    loadUptime()
-    health = (await get<{ health: Record<string, Health> }>('/api/v1/hosts/health')).health
+    loadUptime(false)
+    await loadHealth()
   }
   load()
   async function restore(h: Host) {
@@ -92,25 +102,35 @@
   const podmanEvery = setInterval(loadPodman, 30000)
   $effect(() => () => clearInterval(podmanEvery))
   $effect(() => () => window.removeEventListener('hosts-changed', onChanged))
-  const every = setInterval(loadUptime, 30000)
+  const every = setInterval(() => loadUptime(true), 30000)
   $effect(() => () => clearInterval(every))
   const certEvery = setInterval(() => { if (cert && cert.state !== 'ok') loadCert() }, 5000)
   $effect(() => () => clearInterval(certEvery))
+
+  function downWhy(h: Host, s: Health | undefined, at: string, fallback: string): string {
+    if (s && !s.reachable) {
+      if (s.reason === 'dns') return `couldn't find ${h.target.address}`
+      if (s.reason === 'refused') return `nothing answering on ${at}`
+      if (s.reason === 'timeout' || s.reason === 'unreachable') return `couldn't reach ${h.target.address} from the proxy`
+    }
+    return fallback
+  }
 
   function statusText(h: Host): { text: string; ok: boolean | null } {
     const s = health[h.id]
     const u = watched(h) ? uptime[h.id] : undefined
     const at = `${h.target.address}, port ${h.target.port}`
+    const checkRunning = `check that the service at ${at} is running`
     if (s?.self) return { text: `Points back at this proxy · edit it and give the address the service has, not ${h.target.address}`, ok: false }
     if (h.goneSince) {
       const until = isoDate(new Date(h.goneSince).getTime() + 7 * 864e5)
       return { text: `Container stopped since ${when(h.goneSince)} · the name comes back with it, or goes on ${until}`, ok: false }
     }
-    if (u?.state === 'down' && u.never) return { text: `Never reached · check that the proxy can reach ${at}`, ok: false }
-    if (u?.state === 'down') return { text: `Not responding since ${when(u.since ?? '')} · check that the service at ${at} is running`, ok: false }
+    if (u?.state === 'down' && u.never) return { text: `Never reached · ${downWhy(h, s, at, `check that the proxy can reach ${at}`)}`, ok: false }
+    if (u?.state === 'down') return { text: `Not responding since ${when(u.since ?? '')} · ${downWhy(h, s, at, checkRunning)}`, ok: false }
     if (u?.state === 'up' || s?.reachable) return { text: `Working · goes to ${at}`, ok: true }
     if (!s) return { text: 'Checking…', ok: null }
-    return { text: `Not responding · check that the service at ${at} is running`, ok: false }
+    return { text: `Not responding · ${downWhy(h, s, at, checkRunning)}`, ok: false }
   }
 </script>
 

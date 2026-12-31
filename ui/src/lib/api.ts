@@ -73,7 +73,7 @@ export type Host = {
   names: string[]
   url: string
 }
-export type Health = { reachable: boolean; https: boolean; untrustedCert: boolean; status?: number; self?: boolean }
+export type Health = { reachable: boolean; reason?: 'dns' | 'refused' | 'timeout' | 'unreachable'; https: boolean; untrustedCert: boolean; status?: number; self?: boolean }
 export type Network = { interface: string; network: string; address: string }
 export type Settings = {
   domain: string; mode: '' | 'public' | 'private'; trustedNetworks: string[]; shortLinks?: string; localDomain?: string; fallbackUrl?: string

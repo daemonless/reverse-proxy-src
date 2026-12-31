@@ -224,6 +224,18 @@
                 },
                 {
                   "handler": "reverse_proxy",
+                  "headers": {
+                    "response": {
+                      "replace": {
+                        "Location": [
+                          {
+                            "replace": "https://radarr.apps.home.lan${2}",
+                            "search_regexp": "(?i)^http://radarr\\.apps\\.home\\.lan(:80)?([/?#].*)?$"
+                          }
+                        ]
+                      }
+                    }
+                  },
                   "upstreams": [
                     {
                       "dial": "192.168.1.20:7878"
@@ -277,6 +289,22 @@
                 },
                 {
                   "handler": "reverse_proxy",
+                  "headers": {
+                    "response": {
+                      "replace": {
+                        "Location": [
+                          {
+                            "replace": "https://unifi.apps.home.lan${2}",
+                            "search_regexp": "(?i)^http://unifi\\.apps\\.home\\.lan(:80)?([/?#].*)?$"
+                          },
+                          {
+                            "replace": "https://network.apps.home.lan${2}",
+                            "search_regexp": "(?i)^http://network\\.apps\\.home\\.lan(:80)?([/?#].*)?$"
+                          }
+                        ]
+                      }
+                    }
+                  },
                   "transport": {
                     "protocol": "http",
                     "tls": {

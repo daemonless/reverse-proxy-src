@@ -224,6 +224,18 @@
                 },
                 {
                   "handler": "reverse_proxy",
+                  "headers": {
+                    "response": {
+                      "replace": {
+                        "Location": [
+                          {
+                            "replace": "https://nas.home.example.com${2}",
+                            "search_regexp": "(?i)^http://nas\\.home\\.example\\.com(:80)?([/?#].*)?$"
+                          }
+                        ]
+                      }
+                    }
+                  },
                   "upstreams": [
                     {
                       "dial": "nas.lan:5000"

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -294,9 +295,10 @@ func TestProxyNameServesTheAdmin(t *testing.T) {
 
 // With OwnOrigin on, a request from the name's own pages reaches the app
 // with the app's own Origin and Referer (UniFi refused the login, then every
-// call); off, which is the default, nothing is rewritten.
+// call); off, which is the default, request headers stay untouched while plain
+// HTTP Location redirects to this name are always upgraded to HTTPS.
 func TestProxyHandlerRewritesOwnOrigin(t *testing.T) {
-	if h := proxyHandler(state.Host{Target: state.Target{Address: "192.168.86.8", Port: 8443, HTTPS: true}}, []string{"unifi.apps.lan"}); h["headers"] != nil {
+	if h := proxyHandler(state.Host{Target: state.Target{Address: "192.168.86.8", Port: 8443, HTTPS: true}}, []string{"unifi.apps.lan"}); h["headers"].(map[string]any)["request"] != nil {
 		t.Fatalf("off by default: %v", h["headers"])
 	}
 	h := proxyHandler(state.Host{OwnOrigin: true, Target: state.Target{Address: "192.168.86.8", Port: 8443, HTTPS: true}}, []string{"unifi.apps.lan"})
@@ -313,6 +315,30 @@ func TestProxyHandlerRewritesOwnOrigin(t *testing.T) {
 	rules = h["headers"].(map[string]any)["request"].(map[string]any)["replace"].(map[string]any)["Origin"].([]any)
 	if len(rules) != 2 || rules[1].(map[string]any)["replace"] != "http://10.0.0.5" {
 		t.Fatalf("rules %v", rules)
+	}
+}
+
+func TestProxyHandlerUpgradesHTTPRedirects(t *testing.T) {
+	h := proxyHandler(state.Host{Target: state.Target{Address: "192.168.1.20", Port: 7878}}, []string{"radarr.apps.lan"})
+	rules := h["headers"].(map[string]any)["response"].(map[string]any)["replace"].(map[string]any)["Location"].([]any)
+	if len(rules) != 1 {
+		t.Fatalf("location rules %v", rules)
+	}
+	r := rules[0].(map[string]any)
+	re := regexp.MustCompile(r["search_regexp"].(string))
+	rep := r["replace"].(string)
+	for _, c := range []struct{ in, want string }{
+		{"http://radarr.apps.lan/login?returnUrl=%2F", "https://radarr.apps.lan/login?returnUrl=%2F"},
+		{"HTTP://Radarr.Apps.Lan:80/login", "https://radarr.apps.lan/login"},
+		{"http://radarr.apps.lan", "https://radarr.apps.lan"},
+		{"http://radarr.apps.lan?x=1", "https://radarr.apps.lan?x=1"},
+		{"http://radarr.apps.lan:7878/login", "http://radarr.apps.lan:7878/login"},
+		{"http://radarr.apps.lan.other.org/login", "http://radarr.apps.lan.other.org/login"},
+		{"https://radarr.apps.lan/login", "https://radarr.apps.lan/login"},
+	} {
+		if got := re.ReplaceAllString(c.in, rep); got != c.want {
+			t.Errorf("%q -> %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 
@@ -396,6 +422,20 @@ func TestAdminLearnsTheLocalAddress(t *testing.T) {
 	set := up["headers"].(map[string]any)["request"].(map[string]any)["set"].(map[string]any)
 	if v := set[LocalHeader].([]string); len(v) != 1 || v[0] != "{http.request.local.host}" {
 		t.Fatalf("%s: %v", LocalHeader, v)
+	}
+}
+
+func TestRenderDeduplicatesHostNamedProxy(t *testing.T) {
+	st := &state.State{
+		Settings: state.Settings{Domain: "home.example.com"},
+		Hosts: []state.Host{
+			{ID: "a", Name: "proxy", Target: state.Target{Address: "192.168.1.5", Port: 8443, HTTPS: true}, Access: state.AccessHome},
+			{ID: "b", Name: "radarr", Target: state.Target{Address: "192.168.1.20", Port: 7878}, Access: state.AccessHome},
+		},
+	}
+	subjects, _ := tlsPolicy(t, Render(fixedInput(st)))
+	if want := []string{"proxy.home.example.com", "radarr.home.example.com"}; !slices.Equal(subjects, want) {
+		t.Fatalf("subjects = %v, want %v", subjects, want)
 	}
 }
 
