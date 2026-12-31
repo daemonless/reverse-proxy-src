@@ -365,7 +365,12 @@ func tick(mgr Applier, observe func(string) Observation, restart func() error) {
 	if c == nil || c.Stage != state.StageTrial || st.Settings.Domain == "" {
 		return
 	}
-	if observe("proxy."+st.Settings.Domain).Issuer != IssuerStaging {
+	iss := observe("proxy." + st.Settings.Domain).Issuer
+	// When Caddy already holds a valid Let's Encrypt wildcard in memory (for
+	// example when replacing a revoked token before expiry), CertMagic keeps
+	// serving it instead of obtaining a staging certificate. Move straight to
+	// live without restarting Caddy.
+	if iss != IssuerStaging && iss != IssuerLetsEncrypt {
 		return
 	}
 	err := mgr.Apply(func(st *state.State) error {
@@ -377,6 +382,10 @@ func tick(mgr Applier, observe func(string) Observation, restart func() error) {
 	})
 	if err != nil {
 		log.Printf("[admin] certificates: trial passed but switching to the real CA failed: %v", err)
+		return
+	}
+	if iss == IssuerLetsEncrypt {
+		log.Printf("[admin] certificates: live Let's Encrypt certificate already active; switched credentials directly to live")
 		return
 	}
 	log.Printf("[admin] certificates: the token works (staging certificate issued); restarting Caddy to ask Let's Encrypt for the real one")

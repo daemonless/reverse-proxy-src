@@ -5,7 +5,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
+	"syscall"
 	"testing"
 )
 
@@ -103,5 +105,38 @@ func TestProbeNonTLSFailureStaysPlainHTTP(t *testing.T) {
 	r := Probe(context.Background(), h, p)
 	if !r.Reachable || r.HTTPS || r.UntrustedCert {
 		t.Fatalf("non-TLS hang-up on both TLS and plain HTTP must keep HTTPS=false: %+v", r)
+	}
+}
+
+func TestProbeFailureReasons(t *testing.T) {
+	// Closed localhost port: pick an unused port by listening and closing.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, p := split(t, ln.Addr().String())
+	ln.Close()
+	if r := Probe(context.Background(), h, p); r.Reachable || r.Reason != ReasonRefused {
+		t.Fatalf("closed port: %+v", r)
+	}
+
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{&net.DNSError{Err: "no such host", Name: "typo.lan", IsNotFound: true}, ReasonDNS},
+		{&net.DNSError{Err: "i/o timeout", Name: "nas.lan", IsTimeout: true}, ReasonTimeout},
+		{&net.OpError{Op: "dial", Err: &net.DNSError{Err: "operation was canceled"}}, ""},
+		{context.Canceled, ""},
+		{syscall.ECONNREFUSED, ReasonRefused},
+		{syscall.EHOSTUNREACH, ReasonUnreachable},
+		{syscall.EHOSTDOWN, ReasonUnreachable},
+		{syscall.ENETUNREACH, ReasonUnreachable},
+		{os.ErrDeadlineExceeded, ReasonTimeout},
+		{context.DeadlineExceeded, ReasonTimeout},
+	} {
+		if got := classifyDialError(c.err); got != c.want {
+			t.Errorf("classifyDialError(%v) = %q, want %q", c.err, got, c.want)
+		}
 	}
 }

@@ -10,12 +10,22 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"syscall"
 	"time"
+)
+
+// Why an unreachable target did not answer.
+const (
+	ReasonDNS         = "dns"
+	ReasonRefused     = "refused"
+	ReasonTimeout     = "timeout"
+	ReasonUnreachable = "unreachable"
 )
 
 // Result is what we learned about address:port.
 type Result struct {
 	Reachable     bool   `json:"reachable"`
+	Reason        string `json:"reason,omitempty"`
 	HTTPS         bool   `json:"https"`
 	UntrustedCert bool   `json:"untrustedCert"`
 	Status        int    `json:"status,omitempty"`
@@ -74,6 +84,9 @@ func Probe(ctx context.Context, address string, port int) Result {
 
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			r.Reason = classifyDialError(err)
+		}
 		return r
 	}
 	conn.Close()
@@ -121,4 +134,32 @@ func Probe(ctx context.Context, address string, port int) Result {
 	r.Status = resp.StatusCode
 	r.Server = resp.Header.Get("Server")
 	return r
+}
+
+func classifyDialError(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return ""
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		if dnsErr.Err == "operation was canceled" {
+			return ""
+		}
+		if dnsErr.IsTimeout {
+			return ReasonTimeout
+		}
+		return ReasonDNS
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return ReasonRefused
+	}
+	if errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) ||
+		errors.Is(err, syscall.EHOSTDOWN) || errors.Is(err, syscall.EADDRNOTAVAIL) {
+		return ReasonUnreachable
+	}
+	var netErr net.Error
+	if (errors.As(err, &netErr) && netErr.Timeout()) || errors.Is(err, context.DeadlineExceeded) {
+		return ReasonTimeout
+	}
+	return ""
 }

@@ -91,28 +91,37 @@
 
   // The probe decides http vs https and whether the target's certificate
   // is self-signed, so the person never has to know.
+  let triedPorts = $state<number[]>([])
+  let probeSeq = 0
   function scheduleProbe() {
     window.clearTimeout(probeTimer)
+    probeSeq++
+    probing = false
     probe = null
     probeTimer = window.setTimeout(runProbe, 500)
   }
-  let triedPorts = $state<number[]>([])
   async function probeAt(addr: string, p: number): Promise<Health | null> {
     try { return await get<Health>(`/api/v1/probe?address=${encodeURIComponent(addr)}&port=${p}`) } catch { return null }
   }
   async function runProbe() {
     const w = parseWhere(where)
     if (!w.address) return
+    const seq = ++probeSeq
     const ports = w.port >= 1 && w.port <= 65535 ? [w.port] : [443, 80]
     probing = true; probe = null; triedPorts = ports
     try {
+      let last: Health | null = null
       for (const p of ports) {
         const r = await probeAt(w.address, p)
+        if (seq !== probeSeq) return
         if (r?.reachable) { port = String(p); probe = r; https = r.https; acceptUntrusted = r.untrustedCert; return }
-        if (r && ports.length === 1) probe = r
+        if (r) {
+          if (last?.reason !== 'refused') last = r
+          if (r.reason === 'dns') break
+        }
       }
-      if (!probe) probe = { reachable: false, https: false, untrustedCert: false }
-    } finally { probing = false }
+      if (seq === probeSeq) probe = last ?? { reachable: false, https: false, untrustedCert: false }
+    } finally { if (seq === probeSeq) probing = false }
   }
 
   const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
@@ -121,7 +130,15 @@
     e.preventDefault(); error = ''; errorField = ''
     if (!address.trim()) { error = 'Say where the service is'; errorField = 'target'; return }
     if (probe?.self) { error = `${address} leads back to this proxy. Use the address the service has, like 192.168.1.20:7878.`; errorField = 'target'; return }
-    if (!(Number(port) >= 1)) { error = `Nothing answered at ${address} on 443 or 80. Add the port, like ${address}:8080.`; errorField = 'target'; return }
+    if (!(Number(port) >= 1)) {
+      error = probing
+        ? `Still checking ${address}… try Save again in a moment, or add its port like ${address}:8080.`
+        : probe?.reason === 'dns'
+          ? `Couldn't find ${address}. Check how it's spelled, or use its IP address like 192.168.1.20:8080.`
+          : `Nothing answered at ${address} on 443 or 80. Add the port, like ${address}:8080.`
+      errorField = 'target'
+      return
+    }
     busy = true
     const body = {
       name, extraNames: list(extraNames),
@@ -181,9 +198,25 @@
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="text-success"><path d="M4 10.5l4 4 8-9"></path></svg>
           <span class="text-success-soft-fg">Found it: <span class="font-mono">{https ? 'https' : 'http'}://{address}:{port}</span>{acceptUntrusted ? ', its own certificate, accepted' : ''}.</span>
         {:else if probe && port}
-          <span class="text-warning">Nothing answered at {address}, port {port}. You can still save it.</span>
+          {#if probe.reason === 'dns'}
+            <span class="text-warning">Couldn't find <span class="font-mono">{address}</span>. Check how it's spelled, or use its IP address. You can still save it.</span>
+          {:else if probe.reason === 'refused'}
+            <span class="text-warning">Reached <span class="font-mono">{address}</span>, nothing answering on port {port}. Check the port or start the service. You can still save it.</span>
+          {:else if probe.reason === 'timeout' || probe.reason === 'unreachable'}
+            <span class="text-warning">Couldn't reach <span class="font-mono">{address}</span> from the proxy. Check the address and that the device is on. You can still save it.</span>
+          {:else}
+            <span class="text-warning">Nothing answered at {address}, port {port}. You can still save it.</span>
+          {/if}
         {:else if probe}
-          <span class="text-warning">Nothing answered at {address} on 443 or 80. Add the port, like <span class="font-mono">{address}:8080</span>.</span>
+          {#if probe.reason === 'dns'}
+            <span class="text-warning">Couldn't find <span class="font-mono">{address}</span>. Check how it's spelled, or use its IP address like <span class="font-mono">192.168.1.20:8080</span>.</span>
+          {:else if probe.reason === 'refused'}
+            <span class="text-warning">Reached <span class="font-mono">{address}</span>, nothing on 443 or 80. Add its port, like <span class="font-mono">{address}:8080</span>.</span>
+          {:else if probe.reason === 'timeout' || probe.reason === 'unreachable'}
+            <span class="text-warning">Couldn't reach <span class="font-mono">{address}</span> from the proxy. Check the address, or add its port like <span class="font-mono">{address}:8080</span>.</span>
+          {:else}
+            <span class="text-warning">Nothing answered at {address} on 443 or 80. Add the port, like <span class="font-mono">{address}:8080</span>.</span>
+          {/if}
         {/if}
       </div>
     </div>

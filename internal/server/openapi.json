@@ -1128,6 +1128,16 @@
           "reachable": {
             "type": "boolean"
           },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "dns",
+              "refused",
+              "timeout",
+              "unreachable"
+            ],
+            "description": "Why an unreachable target did not answer."
+          },
           "https": {
             "type": "boolean",
             "description": "The target speaks HTTPS."

@@ -161,8 +161,14 @@ func (s *Server) putCertificates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetTokenCheck()
+	stage := state.StageTrial
+	if d := s.mgr.State().Settings.Domain; s.Observe != nil && d != "" && s.Observe(r.Context(), "proxy."+d).Issuer == certs.IssuerLetsEncrypt {
+		// Caddy already holds a valid Let's Encrypt certificate for this domain,
+		// so CertMagic will not fetch a staging certificate over top of it.
+		stage = state.StageLive
+	}
 	err = s.mgr.Apply(func(st *state.State) error {
-		st.Settings.Certificates = &state.Certificates{Provider: in.Provider, Stage: state.StageTrial, StartedAt: time.Now()}
+		st.Settings.Certificates = &state.Certificates{Provider: in.Provider, Stage: stage, StartedAt: time.Now()}
 		return nil
 	})
 	if err != nil {

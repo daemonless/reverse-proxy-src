@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -251,11 +252,12 @@ func (h *hostsCLI) add(args []string) int {
 
 	// Detect what is there, as the UI does: HTTPS and its certificate.
 	var probe struct {
-		Reachable     bool `json:"reachable"`
-		HTTPS         bool `json:"https"`
-		UntrustedCert bool `json:"untrustedCert"`
+		Reachable     bool   `json:"reachable"`
+		Reason        string `json:"reason"`
+		HTTPS         bool   `json:"https"`
+		UntrustedCert bool   `json:"untrustedCert"`
 	}
-	h.call("GET", "/api/v1/probe?address="+addr+"&port="+portStr, nil, &probe)
+	h.call("GET", "/api/v1/probe?address="+url.QueryEscape(addr)+"&port="+portStr, nil, &probe)
 
 	in := map[string]any{"name": name, "access": "home"}
 	if *internet {
@@ -270,7 +272,16 @@ func (h *hostsCLI) add(args []string) int {
 	fmt.Fprintf(h.out, "%s  ->  %s, %s.\n", made.URL, target(made), accessWords(made.Access))
 	switch {
 	case !probe.Reachable:
-		fmt.Fprintf(h.out, "Nothing answered at %s:%d just now; the name is served and will work once the service is up.\n", addr, port)
+		switch probe.Reason {
+		case "dns":
+			fmt.Fprintf(h.out, "Couldn't find %s just now; the name is served and will work once that name can be found.\n", addr)
+		case "refused":
+			fmt.Fprintf(h.out, "%s refused port %d just now; the name is served and will work once the service is up.\n", addr, port)
+		case "timeout", "unreachable":
+			fmt.Fprintf(h.out, "Couldn't reach %s:%d just now; the name is served and will work once the proxy can reach it.\n", addr, port)
+		default:
+			fmt.Fprintf(h.out, "Nothing answered at %s:%d just now; the name is served and will work once the service is up.\n", addr, port)
+		}
 	case probe.HTTPS && probe.UntrustedCert:
 		fmt.Fprintln(h.out, "The service uses a self-signed certificate; the proxy accepts it.")
 	}

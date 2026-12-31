@@ -161,6 +161,15 @@ func TestWatchMovesTrialToLive(t *testing.T) {
 	if m.applied != 1 || restarts != 1 {
 		t.Fatal("live must not be touched again")
 	}
+
+	// Replacing a token while Caddy already serves a valid Let's Encrypt
+	// wildcard must promote straight to live without restarting Caddy.
+	m2 := &fakeMgr{st: &state.State{Settings: state.Settings{Domain: "home.example.com", Certificates: &state.Certificates{Provider: "cloudflare", Stage: state.StageTrial}}}}
+	restarts = 0
+	tick(m2, func(string) Observation { return Observation{Issuer: IssuerLetsEncrypt} }, restart)
+	if m2.st.Settings.Certificates.Stage != state.StageLive || m2.applied != 1 || restarts != 0 {
+		t.Fatalf("live cert already served: stage=%s applied=%d restarts=%d", m2.st.Settings.Certificates.Stage, m2.applied, restarts)
+	}
 }
 
 func TestRedactKeepsTokensOutOfDetails(t *testing.T) {

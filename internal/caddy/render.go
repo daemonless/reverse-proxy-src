@@ -3,6 +3,7 @@ package caddy
 import (
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -103,12 +104,14 @@ func Render(in Input) map[string]any {
 		allNames = append(allNames, h.Names(st.Settings)...)
 	}
 	sort.Strings(allNames)
+	allNames = slices.Compact(allNames)
 
 	var hostNames []string
 	for _, h := range hosts {
 		hostNames = append(hostNames, h.Names(st.Settings)...)
 	}
 	sort.Strings(hostNames)
+	hostNames = slices.Compact(hostNames)
 
 	servers := map[string]any{
 		"admin": adminServer(in, proxyName),
@@ -562,31 +565,48 @@ func proxyHandler(host state.Host, names []string) map[string]any {
 		"handler":   "reverse_proxy",
 		"upstreams": []any{map[string]any{"dial": addr}},
 	}
-	// OwnOrigin (per name, off by default): an app that checks Origin or
-	// Referer against its own address (UniFi: 403 on login, then 401 on
-	// every call, 2026-10-26) sees the name instead. Only a request from the
-	// name's own pages is rewritten, to the app's address: one from any
-	// other site keeps its headers, so the app's CSRF check still holds.
-	// Not the default: most apps compare Origin with Host, which the
-	// rewrite would break.
-	if host.OwnOrigin && len(names) > 0 {
-		scheme, defPort := "http", 80
-		if t.HTTPS {
-			scheme, defPort = "https", 443
-		}
-		own := scheme + "://" + t.Address
-		if t.Port != defPort {
-			own += ":" + itoa(t.Port)
-		}
-		// Referer the same way, path kept: UniFi's API answered 401 to a
-		// Referer naming the name, after a login that went through.
-		var origin, referer []any
+	if len(names) > 0 {
+		// Apps that do not trust X-Forwarded-Proto (Radarr, Tautulli) redirect
+		// to http://<name>/... behind HTTPS, tripping mixed-content fetches or
+		// an extra port-80 hop. Upgrade redirects that name this host.
+		var location []any
 		for _, n := range names {
 			q := regexp.QuoteMeta(n)
-			origin = append(origin, map[string]any{"search_regexp": "^https://" + q + "$", "replace": own})
-			referer = append(referer, map[string]any{"search_regexp": "^https://" + q + "(/.*)?$", "replace": own + "${1}"})
+			location = append(location, map[string]any{
+				"search_regexp": "(?i)^http://" + q + "(:80)?([/?#].*)?$",
+				"replace":       "https://" + n + "${2}",
+			})
 		}
-		h["headers"] = map[string]any{"request": map[string]any{"replace": map[string]any{"Origin": origin, "Referer": referer}}}
+		headers := map[string]any{
+			"response": map[string]any{"replace": map[string]any{"Location": location}},
+		}
+		// OwnOrigin (per name, off by default): an app that checks Origin or
+		// Referer against its own address (UniFi: 403 on login, then 401 on
+		// every call, 2026-10-26) sees the name instead. Only a request from the
+		// name's own pages is rewritten, to the app's address: one from any
+		// other site keeps its headers, so the app's CSRF check still holds.
+		// Not the default: most apps compare Origin with Host, which the
+		// rewrite would break.
+		if host.OwnOrigin {
+			scheme, defPort := "http", 80
+			if t.HTTPS {
+				scheme, defPort = "https", 443
+			}
+			own := scheme + "://" + t.Address
+			if t.Port != defPort {
+				own += ":" + itoa(t.Port)
+			}
+			// Referer the same way, path kept: UniFi's API answered 401 to a
+			// Referer naming the name, after a login that went through.
+			var origin, referer []any
+			for _, n := range names {
+				q := regexp.QuoteMeta(n)
+				origin = append(origin, map[string]any{"search_regexp": "^https://" + q + "$", "replace": own})
+				referer = append(referer, map[string]any{"search_regexp": "^https://" + q + "(/.*)?$", "replace": own + "${1}"})
+			}
+			headers["request"] = map[string]any{"replace": map[string]any{"Origin": origin, "Referer": referer}}
+		}
+		h["headers"] = headers
 	}
 	if t.HTTPS {
 		tlsCfg := map[string]any{}
