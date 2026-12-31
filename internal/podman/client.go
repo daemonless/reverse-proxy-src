@@ -129,28 +129,51 @@ type inspected struct {
 	}
 }
 
-// Labelled lists the containers that ask for a name, inspected.
-func (c *Client) Labelled(ctx context.Context) ([]Container, error) {
+// InspectAll lists containers once and returns inspected labelled containers
+// (any state) alongside running unlabelled containers (for Add a name chips).
+func (c *Client) InspectAll(ctx context.Context, self string) (labelled, unlabelled []Container, err error) {
 	var all []listed
 	if err := c.get(ctx, "/containers/json?all=true", &all); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []Container
 	for _, l := range all {
-		if !Labelled(l.Labels) {
+		if Labelled(l.Labels) {
+			ct, err := c.inspect(ctx, l.ID, true)
+			if errors.Is(err, errGone) {
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			labelled = append(labelled, ct)
 			continue
 		}
-		ct, err := c.Inspect(ctx, l.ID)
-		if errors.Is(err, errGone) {
-			continue // removed since the list: its name goes, as it should
+		if l.State != "running" {
+			continue
 		}
+		if v, set := l.Labels[LabelOn]; set && !truthy(v) {
+			continue
+		}
+		isSelf := false
+		for _, n := range l.Names {
+			if strings.TrimPrefix(n, "/") == self {
+				isSelf = true
+				break
+			}
+		}
+		if isSelf {
+			continue
+		}
+		// Never exec into containers that did not opt in with proxy labels.
+		ct, err := c.inspect(ctx, l.ID, false)
 		if err != nil {
-			return nil, err
+			continue // never let an unlabelled container break labelled reconciliation
 		}
-		out = append(out, ct)
+		unlabelled = append(unlabelled, ct)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	sort.Slice(labelled, func(i, j int) bool { return labelled[i].Name < labelled[j].Name })
+	sort.Slice(unlabelled, func(i, j int) bool { return unlabelled[i].Name < unlabelled[j].Name })
+	return labelled, unlabelled, nil
 }
 
 // Self finds the container this process runs in: by the hostname as an id
@@ -178,6 +201,10 @@ func (c *Client) Self(ctx context.Context, hostname string) (Container, error) {
 // one is then asked with ifconfig and each address matched to its network's
 // subnet.
 func (c *Client) Inspect(ctx context.Context, id string) (Container, error) {
+	return c.inspect(ctx, id, true)
+}
+
+func (c *Client) inspect(ctx context.Context, id string, allowExec bool) (Container, error) {
 	var in inspected
 	if err := c.get(ctx, "/containers/"+url.PathEscape(id)+"/json", &in); err != nil {
 		return Container{}, err
@@ -204,7 +231,7 @@ func (c *Client) Inspect(ctx context.Context, id string) (Container, error) {
 	}
 	sort.Strings(ct.Networks)
 	sort.Strings(ct.LAN)
-	if blank && ct.State == "running" {
+	if allowExec && blank && ct.State == "running" {
 		if addrs, err := c.ifconfig(ctx, in.ID); err == nil {
 			ct.Addrs = append(ct.Addrs, addrs...)
 		}
