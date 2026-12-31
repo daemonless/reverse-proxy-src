@@ -80,17 +80,17 @@ func checkCloudflare(ctx context.Context, token, zone string) error {
 		log.Printf("[admin] certificates: Cloudflare answered %d about the token; the test certificate will tell", code)
 		return nil
 	case len(zones.Result) == 0:
-		return problem(KindZone, fmt.Sprintf("The token works, but it can't see %s. In Cloudflare, edit the token and choose %s under Zone Resources.", zone, zone))
+		return problem(KindZone, fmt.Sprintf("The token works, but it can't see %s. In Cloudflare, edit the token's Zone policy and include %s.", zone, zone))
 	}
 
-	// The template's permission is DNS Edit, which includes reading.
+	// The policy's permission is DNS Write (DNS: Edit), which includes reading.
 	var recs struct{}
 	code, err = get("/zones/"+url.PathEscape(zones.Result[0].ID)+"/dns_records?per_page=1", &recs)
 	switch {
 	case err != nil && code == 0:
 		return nil
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
-		return problem(KindPermission, fmt.Sprintf("The token can see %s but not its DNS records. Make it with the Edit zone DNS template.", zone))
+		return problem(KindPermission, fmt.Sprintf("The token can see %s but not its DNS records. Make it with the Edit zone DNS policy.", zone))
 	}
 	return nil
 }

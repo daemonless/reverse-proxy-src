@@ -71,16 +71,14 @@ type Provider struct {
 var Providers = []Provider{
 	{ID: "cloudflare", Label: "Cloudflare",
 		Fields: []Field{{Key: "api_token", Label: "API token", Secret: true}},
-		Help:   "Make an API token with the Zone › DNS › Edit permission for this zone.",
+		Help:   "Make an API token with **Edit zone DNS** (`DNS Write`) access to `{zone}`.",
 		// developers.cloudflare.com/fundamentals/api/get-started/create-token/
 		Steps: []string{
-			"Open Cloudflare's API Tokens page and sign in.",
-			"Click Create Token.",
-			// The blue Get started at the top makes a custom token from
-			// nothing; the template is further down.
-			"Find Edit zone DNS in the list and click its Use template button, not Get started.",
-			"Under Zone Resources, leave Include and Specific zone, and choose {zone}.",
-			"Click Continue to summary, then Create Token.",
+			"Open Cloudflare's **API tokens** page and click **Create token**.",
+			"Enter a **Token name** at the top, like `reverse-proxy`.",
+			"Under **Policies**, click **Edit zone DNS** (not **Start from scratch**).",
+			"On the **Zone policy** (`DNS Write`) card, click the pencil icon, keep **Include** and **Specific zone**, and choose `{zone}`.",
+			"Click **Continue to summary**, then **Create Token**.",
 			"Copy the token Cloudflare shows and paste it below. Cloudflare shows it only once.",
 		},
 		URL:         "https://dash.cloudflare.com/profile/api-tokens",
@@ -92,29 +90,29 @@ var Providers = []Provider{
 			{Key: "secret_access_key", Label: "Secret access key", Secret: true},
 			{Key: "region", Label: "Region", Placeholder: "us-east-1", Optional: true},
 		},
-		Help:        "An IAM user or key that may change records in the hosted zone (route53:ChangeResourceRecordSets, ListHostedZones).",
+		Help:        "An IAM user or key that may change records in the hosted zone (`route53:ChangeResourceRecordSets`, `ListHostedZones`).",
 		Nameservers: []string{"awsdns-"}},
 	{ID: "duckdns", Label: "DuckDNS",
 		Fields: []Field{{Key: "api_token", Label: "Token", Secret: true, Placeholder: "a1b2c3d4-…",
 			Shape:    `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`,
 			ShapeMsg: "a DuckDNS token is 36 characters, like a1b2c3d4-e5f6-… Copy the one next to \"token\" at the top of duckdns.org."}},
-		Help: "The token at the top of your duckdns.org page.",
+		Help: "The token at the top of your **duckdns.org** page.",
 		Steps: []string{
-			"Open duckdns.org and sign in.",
-			"Copy the token shown at the top of the page, next to \"token\", and paste it below.",
+			"Open **duckdns.org** and sign in.",
+			"Copy the token shown at the top of the page, next to **token**, and paste it below.",
 		},
 		URL: "https://www.duckdns.org",
 		Free: &Free{Suffix: "duckdns.org", SignUp: "https://www.duckdns.org",
 			Steps: []string{
-				"Open duckdns.org and sign in with Google, GitHub, Reddit or X.",
-				"Type {name} under \"sub domain\" and click \"add domain\".",
+				"Open **duckdns.org** and sign in with Google, GitHub, Reddit or X.",
+				"Type `{name}` under **sub domain** and click **add domain**.",
 			}}},
 	// deSEC also gave out free dedyn.io names, until it suspended new ones
 	// "until further notice" (2026-09-21): here it is for domains people
 	// already have there, not a free name to sign up for.
 	{ID: "desec", Label: "deSEC",
 		Fields:      []Field{{Key: "token", Label: "Token", Secret: true}},
-		Help:        "Make a token under Token management.",
+		Help:        "Make a token under **Token management**.",
 		URL:         "https://desec.io/tokens",
 		Nameservers: []string{"desec.io", "desec.org"}},
 	{ID: "porkbun", Label: "Porkbun",
@@ -122,12 +120,12 @@ var Providers = []Provider{
 			{Key: "api_key", Label: "API key", Placeholder: "pk1_…"},
 			{Key: "api_secret_key", Label: "Secret key", Secret: true, Placeholder: "sk1_…"},
 		},
-		Help:        "Make an API key, then switch on API access for the domain on its details page.",
+		Help:        "Make an API key, then switch on **API ACCESS** for the domain on its details page.",
 		URL:         "https://porkbun.com/account/api",
 		Nameservers: []string{"porkbun.com"}},
 	{ID: "hetzner", Label: "Hetzner",
 		Fields:      []Field{{Key: "api_token", Label: "API token", Secret: true}},
-		Help:        "Make an API token in the DNS console settings.",
+		Help:        "Make an API token in the **DNS Console** settings.",
 		URL:         "https://dns.hetzner.com/settings/api-token",
 		Nameservers: []string{"hetzner.com", "hetzner.de", "your-server.de"}},
 	{ID: "ovh", Label: "OVH",
@@ -137,7 +135,7 @@ var Providers = []Provider{
 			{Key: "application_secret", Label: "Application secret", Secret: true},
 			{Key: "consumer_key", Label: "Consumer key", Secret: true},
 		},
-		Help:        "Create API keys with GET, PUT, POST and DELETE rights on /domain/zone/*.",
+		Help:        "Create API keys with `GET`, `PUT`, `POST` and `DELETE` rights on `/domain/zone/*`.",
 		URL:         "https://www.ovh.com/auth/api/createToken",
 		Nameservers: []string{"ovh.net", "anycast.me"}},
 	{ID: "gandi", Label: "Gandi",
@@ -159,7 +157,7 @@ var Providers = []Provider{
 			{Key: "password", Label: "Password", Secret: true},
 			{Key: "subdomain", Label: "Subdomain"},
 		},
-		Help: "The account acme-dns returned when you registered. Point _acme-challenge under your domain at that account's name with a CNAME record."},
+		Help: "The account acme-dns returned when you registered. Point `_acme-challenge` under your domain at that account's name with a `CNAME` record."},
 }
 
 // Find returns the provider with id.

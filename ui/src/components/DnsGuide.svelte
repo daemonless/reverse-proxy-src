@@ -4,6 +4,7 @@
   import { toast } from '../lib/toast.svelte'
   import { copyText } from '../lib/copy'
   import ShortLinkGuide from './ShortLinkGuide.svelte'
+  import StepText from './StepText.svelte'
 
   // One component for setup and Settings: the record, the router guide,
   // and a check that keeps looking until the record works.
@@ -20,7 +21,10 @@
   const ok = $derived(!!dns && dns.addresses.length > 0 && (ip === '' || dns.addresses.includes(ip)))
   const guide = $derived(guides[resolver])
   const waiting = $derived(!!dns && (dns.notFound || dns.addresses.length === 0))
-  const fill = (s: string) => s.replaceAll('{DOMAIN}', domain).replaceAll('{IP}', ip || 'the proxy\'s IP address')
+  const fill = (s: string) => {
+    const out = s.replaceAll('{DOMAIN}', domain)
+    return ip ? out.replaceAll('{IP}', ip) : out.replaceAll('`{IP}`', "the proxy's IP address").replaceAll('{IP}', "the proxy's IP address")
+  }
 
   async function check() {
     checking = true
@@ -80,10 +84,10 @@
           <li class="flex gap-3.5 items-start">
             <span class="shrink-0 w-8 h-8 rounded-full bg-accent-soft text-accent-soft-fg font-semibold grid place-items-center">{i + 1}</span>
             {#if typeof step === 'string'}
-              <span class="text-sm leading-snug pt-1">{fill(step)}</span>
+              <span class="text-sm leading-relaxed pt-1"><StepText text={fill(step)} /></span>
             {:else}
               <div class="flex flex-col gap-2 pt-1 min-w-0 flex-1">
-                <span class="text-sm leading-snug">{fill(step.text)}</span>
+                <span class="text-sm leading-relaxed"><StepText text={fill(step.text)} /></span>
                 <div class="rounded-lg border border-[color:var(--border)] divide-y divide-[color:var(--border)] overflow-hidden">
                   {#each step.fields as [label, value] (label)}
                     <button type="button" class="w-full flex items-center gap-3 px-3 min-h-10 text-left bg-card hover:bg-chip cursor-pointer" onclick={() => copy(fill(value), label)} title="Copy">
@@ -105,7 +109,7 @@
           <pre class="m-0 rounded-lg bg-[#1d1d1f] text-[#f4f4f2] p-4 font-mono text-[14px] leading-relaxed overflow-x-auto">{text}</pre>
         </div>
       {/if}
-      {#if guide.note}<div class="rounded-lg p-4 bg-accent-soft text-accent-soft-fg text-sm leading-snug">{guide.note}</div>{/if}
+      {#if guide.note}<div class="rounded-lg p-4 bg-accent-soft text-accent-soft-fg text-sm leading-relaxed"><StepText text={fill(guide.note)} /></div>{/if}
     </div>
   </div>
   <div role="status" class="flex items-center gap-3 rounded-xl px-5 py-4 text-sm {ok ? 'bg-success-soft text-success-soft-fg' : waiting || dns === null ? 'bg-accent-soft text-accent-soft-fg' : 'bg-warning-soft text-warning-soft-fg'}">

@@ -7,6 +7,7 @@
   import { focus } from '../lib/focus'
   import DnsGuide from '../components/DnsGuide.svelte'
   import CertProvider from '../components/CertProvider.svelte'
+  import StepText from '../components/StepText.svelte'
   import PasswordStrength from '../components/PasswordStrength.svelte'
   import { strength } from '../lib/password'
 
@@ -356,11 +357,11 @@
             {#if freeName && !nameOk}<div class="field-error">Letters, digits and dashes only, not starting or ending with a dash.</div>{/if}
             <div class="hint mt-2">Your services will be at <span class="font-mono text-fg">radarr.{freeName || 'you'}.{free.suffix}</span></div>
           </div>
-          <ol class="m-0 pl-5 list-decimal flex flex-col gap-1.5 text-sm leading-snug">
+          <ol class="m-0 pl-5 list-decimal flex flex-col gap-2 text-sm leading-relaxed">
             {#each free.steps as st, i (i)}
-              <li>{st.replace('{name}', freeName || 'your name')}{#if i === 0}{' '}<a href={free.signUp} target="_blank" rel="noopener" class="text-accent">Open {freeLabel}</a>{/if}</li>
+              <li><StepText text={st.replace('{name}', freeName || 'your name')} />{#if i === 0}{' '}<a href={free.signUp} target="_blank" rel="noopener" class="text-accent">Open {freeLabel}</a>{/if}</li>
             {/each}
-            <li>Come back here and click Continue. The next step asks for its token.</li>
+            <li><StepText text="Come back here and click **Continue**. The next step asks for its token." /></li>
           </ol>
         {/if}
         {#if error}<div class="field-error">{error}</div>{/if}

@@ -64,37 +64,37 @@ export const guides: Record<Device, Guide> = {
   windows: {
     clicks: [
       'Download the certificate and open it.',
-      'Choose Install Certificate, then Local Machine (Windows asks for permission).',
-      'Choose "Place all certificates in the following store", Browse, and pick Trusted Root Certification Authorities.',
-      'Finish. Windows shows the fingerprint on the way; compare it with the one on this page.',
+      'Choose **Install Certificate**, then **Local Machine** (Windows asks for permission).',
+      'Choose **Place all certificates in the following store**, click **Browse**, and pick **Trusted Root Certification Authorities**.',
+      'Click **Finish**. Windows shows the fingerprint on the way; compare it with the one on this page.',
     ],
-    where: 'In PowerShell opened with "Run as administrator"',
+    where: 'In PowerShell opened with **Run as administrator**',
     command: (base, fp) => `$f = "$env:TEMP\\FILE.der"
 try { Invoke-WebRequest "${base}/root.der" -OutFile $f -TimeoutSec 10 } catch { "Download failed: $_"; return }
 $hash = (Get-FileHash $f -Algorithm SHA256).Hash
 if ($hash -eq "${fp.replaceAll(':', '')}") { Import-Certificate -FilePath $f -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null; "Installed: this device now trusts DOMAIN." } else { "Fingerprint mismatch: $hash. Not installed." }`,
-    browsers: 'Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import the downloaded file and tick "Trust this CA to identify websites". Edge and Chrome use the Windows store and need nothing extra.',
-    remove: ['Open "Manage computer certificates" from the Start menu.', 'Trusted Root Certification Authorities → Certificates.', 'Right-click the proxy root and delete it.'],
+    browsers: 'Firefox: **Settings** → **Privacy & Security** → **Certificates** → **View Certificates** → **Authorities** → **Import** the downloaded file and tick **Trust this CA to identify websites**. Edge and Chrome use the Windows store and need nothing extra.',
+    remove: ['Open **Manage computer certificates** from the Start menu.', 'Go to **Trusted Root Certification Authorities** → **Certificates**.', 'Right-click the proxy root and delete it.'],
   },
   mac: {
     clicks: [
-      'Download the certificate and open it. Keychain Access adds it to your login keychain.',
-      'Double-click it in Keychain Access and open the Trust section.',
-      'Set "When using this certificate" to Always Trust, close the window, and enter your password.',
+      'Download the certificate and open it. **Keychain Access** adds it to your **login** keychain.',
+      'Double-click it in **Keychain Access** and open the **Trust** section.',
+      'Set **When using this certificate** to **Always Trust**, close the window, and enter your password.',
     ],
-    where: 'In Terminal',
+    where: 'In **Terminal**',
     command: (base, fp) => shellCheck(
       `curl -fsS --max-time 10 -o FILE ${base}/root.crt`,
       `if security find-certificate -c "DOMAIN proxy root" /Library/Keychains/System.keychain >/dev/null 2>&1; then echo "Replacing an older DOMAIN proxy root in the keychain."; sudo security delete-certificate -c "DOMAIN proxy root" /Library/Keychains/System.keychain >/dev/null 2>&1; fi
     sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain FILE`,
     ).replaceAll('FP', fp),
-    browsers: 'Safari and Chrome use the keychain. Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import the downloaded file and tick "Trust this CA to identify websites".',
-    remove: ['Open Keychain Access, search for the proxy root.', 'Delete it (it may be in both login and System).'],
+    browsers: 'Safari and Chrome use the keychain. Firefox: **Settings** → **Privacy & Security** → **Certificates** → **View Certificates** → **Authorities** → **Import** the downloaded file and tick **Trust this CA to identify websites**.',
+    remove: ['Open **Keychain Access** and search for the proxy root.', 'Delete it (it may be in both **login** and **System**).'],
   },
   linux: {
     clicks: [
       'Download the certificate.',
-      'Open a terminal in your Downloads folder.',
+      'Open a terminal in your `Downloads` folder.',
       'Run the command for your distribution.',
     ],
     where: 'In a terminal',
@@ -107,14 +107,14 @@ if ($hash -eq "${fp.replaceAll(':', '')}") { Import-Certificate -FilePath $f -Ce
       }[distro]
       return shellCheck(`curl -fsS --max-time 10 -o FILE ${base}/root.crt`, install, dst).replaceAll('FP', fp)
     },
-    browsers: 'Chrome and Chromium on Linux keep their own store: install libnss3-tools (or nss-tools) and run  certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "DOMAIN proxy root" -i FILE . Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import and tick "Trust this CA to identify websites".',
-    remove: ['Delete the file you copied (FILE in the directory above) and run the same update command again.', 'Chrome: certutil -d sql:$HOME/.pki/nssdb -D -n "DOMAIN proxy root". Firefox: delete it under Authorities.'],
+    browsers: 'Chrome and Chromium on Linux keep their own store: install `libnss3-tools` (or `nss-tools`) and run `certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "DOMAIN proxy root" -i FILE`. Firefox: **Settings** → **Privacy & Security** → **Certificates** → **View Certificates** → **Authorities** → **Import** and tick **Trust this CA to identify websites**.',
+    remove: ['Delete the file you copied (`FILE` in the directory above) and run the same update command again.', 'Chrome: `certutil -d sql:$HOME/.pki/nssdb -D -n "DOMAIN proxy root"`. Firefox: delete it under **Authorities**.'],
   },
   freebsd: {
     clicks: [
       'Download the certificate.',
-      'Open a terminal in your Downloads folder.',
-      'Run the command below. As root it just works; otherwise it uses doas or sudo, whichever you have.',
+      'Open a terminal in your `Downloads` folder.',
+      'Run the command below. As root it just works; otherwise it uses `doas` or `sudo`, whichever you have.',
     ],
     where: 'In a terminal',
     command: (base, fp) => shellCheck(
@@ -123,25 +123,25 @@ if ($hash -eq "${fp.replaceAll(':', '')}") { Import-Certificate -FilePath $f -Ce
     $as cp FILE /usr/local/share/certs/FILE && $as certctl rehash >/dev/null`,
       '/usr/local/share/certs/FILE',
     ).replaceAll('FP', fp),
-    browsers: 'Firefox: Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import and tick "Trust this CA to identify websites". Chromium: certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "DOMAIN proxy root" -i FILE (security/nss).',
-    remove: ['As root: rm /usr/local/share/certs/FILE && certctl rehash'],
+    browsers: 'Firefox: **Settings** → **Privacy & Security** → **Certificates** → **View Certificates** → **Authorities** → **Import** and tick **Trust this CA to identify websites**. Chromium: `certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "DOMAIN proxy root" -i FILE` (`security/nss`).',
+    remove: ['As root: `rm /usr/local/share/certs/FILE && certctl rehash`'],
   },
   iphone: {
     clicks: [
-      'Tap Download certificate below (in Safari). Tap Allow, then Close.',
-      'Open Settings. Near the top tap Profile Downloaded, then Install (enter your passcode).',
-      'Back in Settings go to General → About → Certificate Trust Settings, and switch on the proxy root.',
+      'Tap **Download certificate** below (in Safari). Tap **Allow**, then **Close**.',
+      'Open **Settings**. Near the top tap **Profile Downloaded**, then **Install** (enter your passcode).',
+      'Back in **Settings** go to **General** → **About** → **Certificate Trust Settings**, and switch on the proxy root.',
     ],
-    remove: ['Settings → General → VPN & Device Management → the proxy root → Remove Profile.'],
+    remove: ['**Settings** → **General** → **VPN & Device Management** → the proxy root → **Remove Profile**.'],
     note: 'Step 3 is the one people miss: installing the profile is not enough on its own.',
   },
   android: {
     clicks: [
-      'Tap Download certificate below.',
-      'Open Settings → Security (or Security & privacy) → More security settings → Encryption & credentials → Install a certificate → CA certificate.',
-      'Tap Install anyway and choose the downloaded file.',
+      'Tap **Download certificate** below.',
+      'Open **Settings** → **Security** (or **Security & privacy**) → **More security settings** → **Encryption & credentials** → **Install a certificate** → **CA certificate**.',
+      'Tap **Install anyway** and choose the downloaded file.',
     ],
-    remove: ['Settings → Security → Encryption & credentials → Trusted credentials → User tab → the proxy root → Remove.'],
+    remove: ['**Settings** → **Security** → **Encryption & credentials** → **Trusted credentials** → **User** tab → the proxy root → **Remove**.'],
     note: 'Browsers will trust the proxy. Some apps ignore certificates you install yourself; if an app refuses to connect, that is why.',
   },
 }
