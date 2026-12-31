@@ -181,12 +181,13 @@ func (u *labelsUnit) waitForAdmin(ctx context.Context) {
 }
 
 type podmanReport struct {
-	Socket     bool             `json:"socket"`
-	Containers int              `json:"containers"`
-	Waiting    []string         `json:"waiting,omitempty"`
-	Problems   []podman.Problem `json:"problems,omitempty"`
-	Elsewhere  []podman.Problem `json:"elsewhere,omitempty"`
-	Error      string           `json:"error,omitempty"`
+	Socket     bool               `json:"socket"`
+	Containers int                `json:"containers"`
+	Waiting    []string           `json:"waiting,omitempty"`
+	Problems   []podman.Problem   `json:"problems,omitempty"`
+	Elsewhere  []podman.Problem   `json:"elsewhere,omitempty"`
+	Candidates []podman.Candidate `json:"candidates,omitempty"`
+	Error      string             `json:"error,omitempty"`
 }
 
 func (u *labelsUnit) report(r podmanReport) {
@@ -237,7 +238,7 @@ func (u *labelsUnit) reconcile(ctx context.Context, client *podman.Client) {
 		u.report(rep)
 		return
 	}
-	containers, err := client.Labelled(ctx)
+	containers, unlabelled, err := client.InspectAll(ctx, env.Self)
 	if err != nil {
 		rep.Error = "cannot list containers: " + err.Error()
 		u.log.Printf("%v", rep.Error)
@@ -256,6 +257,7 @@ func (u *labelsUnit) reconcile(ctx context.Context, client *podman.Client) {
 	}
 	plan := podman.Reconcile(containers, hosts.Hosts, env.Env)
 	rep.Problems, rep.Elsewhere = plan.Problems, plan.Elsewhere
+	rep.Candidates = podman.Candidates(unlabelled, hosts.Hosts, env.Env)
 	u.waiting = env.domain == "" && len(plan.Create) > 0
 	if env.domain == "" {
 		for _, in := range plan.Create {

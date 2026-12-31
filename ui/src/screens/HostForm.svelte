@@ -1,6 +1,6 @@
 <script lang="ts">
   import { focus } from '../lib/focus'
-  import { get, post, put, del, ApiError, type Host, type Health, type Settings , containerOf } from '../lib/api'
+  import { get, post, put, del, ApiError, type Host, type Health, type Settings, type PodmanSource, type PodmanCandidate, containerOf } from '../lib/api'
   import { link, navigate } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import UptimeCard from '../components/UptimeCard.svelte'
@@ -64,13 +64,33 @@
   // Named by a label on a container: name, address, port and access are the
   // labels'; the rest stays editable here.
   let fromContainer = $state('')
+  let candidates = $state<PodmanCandidate[]>([])
   let probe = $state<Health | null>(null)
   let probing = $state(false)
   let probeTimer: number | undefined
 
+  function pickCandidate(c: PodmanCandidate) {
+    const host = c.address.includes(':') ? `[${c.address}]` : c.address
+    where = `${host}:${c.port}`
+    address = c.address
+    port = String(c.port)
+    https = false
+    acceptUntrusted = false
+    name = c.name
+    nameEdited = true
+    window.clearTimeout(probeTimer)
+    runProbe()
+  }
+
   async function load() {
     settings = await get<Settings>('/api/v1/settings')
-    if (!id) { loaded = true; return }
+    if (!id) {
+      loaded = true
+      get<PodmanSource>('/api/v1/sources/podman')
+        .then((p) => { if (p.enabled && p.candidates?.length) candidates = p.candidates })
+        .catch(() => {})
+      return
+    }
     {
       const h = await get<Host>(`/api/v1/hosts/${id}`)
       name = h.name; nameEdited = true; extraNames = (h.extraNames ?? []).join(', ')
@@ -189,6 +209,21 @@
       </div>
       <input id="where" class="input" bind:value={where} oninput={onWhere} use:focus autocomplete="off" spellcheck="false" placeholder="https://router.home.lan/ui/core/dashboard  or  192.168.1.20:7878" required disabled={!!fromContainer} />
       <div class="hint mt-1.5">Paste its address as you open it today. Port and HTTPS are worked out.</div>
+      {#if !editing && candidates.length > 0}
+        <div class="mt-3 flex flex-col gap-1.5">
+          <div class="hint">Running containers without a name yet:</div>
+          <div class="flex flex-wrap gap-2">
+            {#each candidates as c (c.container)}
+              <button
+                type="button"
+                class="chip cursor-pointer border border-[color:var(--border)] hover:border-accent hover:text-accent transition-colors"
+                title="Fill {c.address}:{c.port} from container {c.container}"
+                onclick={() => pickCandidate(c)}
+              >{c.name}<span class="text-muted font-mono ml-1.5">:{c.port}</span></button>
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#if errorField.startsWith('target')}<div class="field-error">{error}</div>{/if}
       <div class="mt-2 text-sm flex items-center gap-2 min-h-6">
         {#if probing}

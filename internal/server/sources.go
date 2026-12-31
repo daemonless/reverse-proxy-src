@@ -103,13 +103,33 @@ func (s *Server) fjordServices(w http.ResponseWriter, r *http.Request) {
 // getPodmanSource is what the podman-labels unit last reported; nil when
 // it never did (no socket mounted, or an image without the unit).
 func (s *Server) getPodmanSource(w http.ResponseWriter, _ *http.Request) {
-	src := s.mgr.State().Settings.Sources
+	st := s.mgr.State()
+	src := st.Settings.Sources
 	out := struct {
 		state.PodmanSource
 		Enabled bool `json:"enabled"`
 	}{Enabled: !src.PodmanOff}
 	if src.Podman != nil {
 		out.PodmanSource = *src.Podman
+		// Drop candidates whose target already has a live host so newly
+		// saved names vanish from Add a name right away.
+		if len(out.Candidates) > 0 {
+			live := st.Live()
+			kept := make([]state.PodmanCandidate, 0, len(out.Candidates))
+			for _, c := range out.Candidates {
+				taken := false
+				for _, h := range live {
+					if strings.EqualFold(h.Target.Address, c.Address) && h.Target.Port == c.Port {
+						taken = true
+						break
+					}
+				}
+				if !taken {
+					kept = append(kept, c)
+				}
+			}
+			out.Candidates = kept
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -173,6 +193,9 @@ func (s *Server) putPodmanSource(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(in.Elsewhere) > 100 {
 		in.Elsewhere = in.Elsewhere[:100]
+	}
+	if len(in.Candidates) > 50 {
+		in.Candidates = in.Candidates[:50]
 	}
 	err := s.mgr.Note(func(st *state.State) {
 		st.Settings.Sources.Podman = &in

@@ -139,3 +139,39 @@ func TestGoneMarksAndClears(t *testing.T) {
 		t.Fatalf("gone=false clears it: %v", out)
 	}
 }
+
+// Candidates reported by podman-labels are returned until a live host points
+// at the same target, at which point they disappear right away.
+func TestPodmanCandidatesFilteredByLiveHosts(t *testing.T) {
+	s, admin, _ := setUp(t)
+	req := httptest.NewRequest("PUT", "http://admin/api/v1/sources/podman", strings.NewReader(`{
+		"socket": true,
+		"candidates": [
+			{"container": "overseerr", "name": "overseerr", "address": "10.89.0.10", "port": 5055},
+			{"container": "tautulli", "name": "tautulli", "address": "10.89.0.11", "port": 8181}
+		]
+	}`))
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("put podman source: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rr, out := admin.do("GET", "/api/v1/sources/podman", "")
+	if rr.Code != 200 {
+		t.Fatalf("get podman source: %d %v", rr.Code, out)
+	}
+	cands, _ := out["candidates"].([]any)
+	if len(cands) != 2 {
+		t.Fatalf("before adding host: got %d candidates %v", len(cands), out)
+	}
+
+	if rr, _ := admin.do("POST", "/api/v1/hosts", `{"name":"overseerr","target":{"address":"10.89.0.10","port":5055}}`); rr.Code != 201 {
+		t.Fatalf("add host: %d", rr.Code)
+	}
+	_, out = admin.do("GET", "/api/v1/sources/podman", "")
+	cands, _ = out["candidates"].([]any)
+	if len(cands) != 1 || cands[0].(map[string]any)["name"] != "tautulli" {
+		t.Fatalf("after adding overseerr: got %v", cands)
+	}
+}

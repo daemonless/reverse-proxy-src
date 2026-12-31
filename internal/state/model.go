@@ -110,8 +110,19 @@ type PodmanSource struct {
 	Problems   []PodmanProblem `json:"problems,omitempty"`
 	// Elsewhere are labelled containers another app already names.
 	Elsewhere []PodmanProblem `json:"elsewhere,omitempty"`
-	Error     string          `json:"error,omitempty"`
-	At        time.Time       `json:"at"`
+	// Candidates are running unlabelled containers the proxy can reach that
+	// do not have a name yet, offered as one-click chips in Add a name.
+	Candidates []PodmanCandidate `json:"candidates,omitempty"`
+	Error      string            `json:"error,omitempty"`
+	At         time.Time         `json:"at"`
+}
+
+// PodmanCandidate is one running container ready to be given a name.
+type PodmanCandidate struct {
+	Container string `json:"container"`
+	Name      string `json:"name"`
+	Address   string `json:"address"`
+	Port      int    `json:"port"`
 }
 
 // PodmanProblem is a labelled container that got no name, and why.
